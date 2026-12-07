@@ -1,0 +1,21 @@
+[Unit]
+Description=Shack-Audio-Mixer (4 Empfänger, Bandpass, Notch, AGC)
+After=sound.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=audiomix
+Group=audio
+WorkingDirectory=/opt/audiomix/backend
+EnvironmentFile=-/etc/default/audiomix
+ExecStart=/opt/audiomix/venv/bin/python -m audiomix $AUDIOMIX_ARGS
+Restart=always
+RestartSec=2
+Nice=-15
+LimitRTPRIO=95
+LimitMEMLOCK=infinity
+StateDirectory=audiomix
+
+[Install]
+WantedBy=multi-user.target

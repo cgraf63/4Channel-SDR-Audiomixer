@@ -1,0 +1,17 @@
+# Offline-Tests der Mixer-Kette bei jedem Push und Pull Request.
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pakete
+        run: sudo apt-get update && sudo apt-get install -y python3-numpy python3-scipy
+      - name: Tests
+        run: cd backend && python3 -m tests.test_mixer

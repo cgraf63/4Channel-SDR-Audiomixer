@@ -1,0 +1,196 @@
+"""Offline-Tests des Mixers.  Aufruf:  python3 -m tests.test_mixer  (im Ordner backend)"""
+import copy
+import math
+import time
+
+import numpy as np
+
+from audiomix.dsp import (DEFAULT_STATE, FS, NCH, VOL_OFF, Mixer, apply_set, pan_gains, sanitize_state)
+from audiomix.simsource import ShackSim
+
+N = 256
+
+
+def db(x):
+    return 20 * math.log10(max(x, 1e-12))
+
+
+def flat_state():
+    """Alle Filter und AGC aus, Fader 0 dB, Pan Mitte."""
+    s = copy.deepcopy(DEFAULT_STATE)
+    for c in s["ch"]:
+        c.update(vol=0.0, pan=0.0)
+        c["bp"]["on"] = c["notch"]["on"] = c["agc"]["on"] = False
+    s["master"].update(spk=0.0, phones=0.0)
+    return s
+
+
+def run(mix, x):
+    return np.concatenate([mix.process(x[i:i + N]) for i in range(0, len(x) - N + 1, N)])
+
+
+def tone(f, amp, secs=1.0, ch=0):
+    t = np.arange(int(FS * secs)) / FS
+    x = np.zeros((len(t), NCH))
+    x[:, ch] = amp * np.sin(2 * math.pi * f * t)
+    return x
+
+
+def out_level(y, col=0):
+    return db(np.max(np.abs(y[len(y) // 2:, col])))
+
+
+def test_limiter_ceiling():
+    s = flat_state()
+    for c in s["ch"]:
+        c["vol"] = 10.0
+    m = Mixer(s)
+    t = np.arange(FS) / FS
+    x = np.stack([0.9 * np.sin(2 * math.pi * f * t) for f in (500, 700, 900, 1100)], axis=1)
+    y = run(m, x)
+    assert np.max(np.abs(y)) <= 10 ** (-1 / 20) + 1e-6, np.max(np.abs(y))
+    assert np.isfinite(y).all()
+
+
+def test_pan_law_and_outputs():
+    s = flat_state()
+    m = Mixer(s)
+    y = run(m, tone(1000, 0.1))
+    # Mitte: je -3 dB auf L und R, Kopfhörer = Lautsprecher bei gleichem Pegel
+    for col in range(4):
+        assert abs(out_level(y, col) - (db(0.1) - 3.01)) < 0.2, (col, out_level(y, col))
+    s["ch"][0]["pan"] = -1.0
+    m.set_state(s)
+    y = run(m, tone(1000, 0.1))
+    assert abs(out_level(y, 0) - db(0.1)) < 0.2 and out_level(y, 1) < -100
+    assert abs(pan_gains(0)[0] - pan_gains(0)[1]) < 1e-12
+
+
+def test_bandpass_cw():
+    s = flat_state()
+    apply_set(s, "ch.0.mode", "cw")
+    m = Mixer(s)
+    pas = out_level(run(m, tone(700, 0.1)))
+    m = Mixer(s)
+    stop = out_level(run(m, tone(2000, 0.1)))
+    assert pas - (db(0.1) - 3) > -1.0, pas
+    assert pas - stop > 40, (pas, stop)
+
+
+def test_notch():
+    s = flat_state()
+    s["ch"][0]["notch"].update(on=True, f=1450, q=12)
+    m = Mixer(s)
+    y = run(m, tone(1450, 0.1, secs=2))
+    assert out_level(y) < db(0.1) - 3 - 40, out_level(y)
+    m = Mixer(s)
+    y = run(m, tone(700, 0.1))
+    assert abs(out_level(y) - (db(0.1) - 3)) < 0.5
+
+
+def test_agc_levels_quiet_signal():
+    s = flat_state()
+    s["ch"][0]["agc"].update(on=True, target=-16, maxgain=30, thr=-70, speed="fast")
+    s["ch"][0]["pan"] = -1.0
+    m = Mixer(s)
+    y = run(m, tone(1000, 10 ** (-40 / 20), secs=4))
+    lvl = out_level(y)
+    assert abs(lvl - (-16)) < 2.0, lvl
+    # Lautes Signal wird abgesenkt
+    m = Mixer(s)
+    y = run(m, tone(1000, 10 ** (-3 / 20), secs=2))
+    assert abs(out_level(y) - (-16)) < 2.0, out_level(y)
+
+
+def test_agc_holds_below_threshold():
+    s = flat_state()
+    s["ch"][0]["agc"].update(on=True, thr=-60, maxgain=30)
+    m = Mixer(s)
+    run(m, tone(1000, 10 ** (-80 / 20), secs=2))
+    assert abs(m.agc[0]) < 0.01, m.agc[0]
+
+
+def test_mute_solo_tx():
+    s = flat_state()
+    m = Mixer(s)
+    assert m.audible(s) == [True] * 4
+    s["ch"][1]["mute"] = True
+    assert m.audible(s) == [True, False, True, True]
+    s["ch"][2]["solo"] = True
+    assert m.audible(s) == [False, False, True, False]
+    s["ch"][2]["solo"] = False
+    m.set_tx(0, True)
+    assert m.audible(s) == [False, False, True, True]
+    s["ch"][0]["txmute"] = False
+    assert m.audible(s) == [True, False, True, True]
+    # TX-Stummschaltung wirkt im Signal
+    s = flat_state()
+    m = Mixer(s)
+    m.set_tx(0, True)
+    y = run(m, tone(1000, 0.1))
+    assert out_level(y) < -100
+
+
+def test_master_outputs():
+    s = flat_state()
+    s["master"].update(spk_on=False, phones=-6.0)
+    m = Mixer(s)
+    y = run(m, tone(1000, 0.1))
+    assert out_level(y, 0) < -100
+    assert abs(out_level(y, 2) - (db(0.1) - 3 - 6)) < 0.2
+    s["master"]["mute"] = True
+    m.set_state(s)
+    y = run(m, tone(1000, 0.1))
+    assert np.max(np.abs(y[len(y) // 2:])) < 1e-9
+    s = flat_state()
+    s["ch"][0]["vol"] = VOL_OFF
+    m = Mixer(s)
+    assert np.max(np.abs(run(m, tone(1000, 0.1)))) == 0
+
+
+def test_apply_set_and_sanitize():
+    s = sanitize_state({"master": {"spk": 99}, "ch": [{"vol": -999, "name": "X" * 40, "bp": {"lo": 2000, "hi": 2010}}]})
+    assert s["master"]["spk"] == 0 and s["ch"][0]["vol"] == VOL_OFF and len(s["ch"][0]["name"]) == 12
+    assert s["ch"][0]["bp"]["hi"] - s["ch"][0]["bp"]["lo"] >= 100
+    assert apply_set(s, "ch.3.notch.q", 999) == 40
+    assert apply_set(s, "ch.1.mode", "cw") == "cw" and s["ch"][1]["bp"]["hi"] == 950
+    assert apply_set(s, "ch.1.bp.lo", 940) == 850       # bleibt 100 Hz unter hi
+    assert apply_set(s, "master.mono", 1) is True
+    for bad in ("__class__", "ch.4.vol", "ch.0.agc.speed", "ch.-1.vol", "master.x", "ch.0.mode"):
+        try:
+            apply_set(s, bad, "nan" if bad != "ch.0.mode" else "fm")
+            raise AssertionError(f"hätte abgelehnt werden müssen: {bad}")
+        except ValueError:
+            pass
+    try:
+        apply_set(s, "ch.0.vol", float("nan"))
+        raise AssertionError("NaN angenommen")
+    except ValueError:
+        pass
+
+
+def test_sim_and_speed():
+    m, sim = Mixer(), ShackSim()
+    blocks = int(10 * FS / N)
+    t0 = time.perf_counter()
+    for _ in range(blocks):
+        y = m.process(sim.block(N))
+    dt = time.perf_counter() - t0
+    met = m.read_meters()
+    spec = m.spectrum()
+    assert len(spec["pre"]) == NCH and len(spec["post"][0]) == 256
+    assert all(v > -60 for v in met["in"]), met
+    assert np.isfinite(y).all()
+    t1 = time.perf_counter()
+    for _ in range(100):
+        m.spectrum()
+    st = (time.perf_counter() - t1) / 100
+    print(f"  Rechenzeit {dt / 10 * 100:.2f} % Echtzeit ({dt / blocks * 1e6:.0f} µs pro Block à {N}), "
+          f"Spektren {st * 1e3:.1f} ms")
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("OK ", name)
