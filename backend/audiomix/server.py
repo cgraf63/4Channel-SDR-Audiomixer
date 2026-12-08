@@ -3,8 +3,10 @@
 GET /                 -> web/index.html
 GET /ws               -> WebSocket mit dem im README beschriebenen JSON-Protokoll
 GET /api/state        -> aktueller Zustand als JSON
-GET /api/tx?ch=1&on=1 -> Sendezustand eines Funkgeräts (für die CAT-Anbindung
-                         über den Shack-Server; ch = 1..4)
+GET /api/tx?ch=1&on=1 -> Sendezustand eines Funkgeräts (ch = 1..4)
+GET /api/tx?all=1,0,0,0 -> Sendezustand aller vier Funkgeräte auf einmal
+                         Beides kommt vom Shack-Server (CAT). Ein gemeldetes
+                         Senden verfällt nach 10 s ohne erneute Meldung.
 """
 import asyncio
 import base64
@@ -140,11 +142,14 @@ class App:
                 await c.send(obj)
 
     async def set_tx(self, ch, on):
-        """Sendezustand eines Funkgeräts (0..3). Kommt später vom Shack-Server (CAT)."""
+        """Sendezustand eines Funkgeräts (0..3), vom Shack-Server (CAT) oder zum Testen aus der Oberfläche."""
         if not 0 <= ch < NCH:
             raise ValueError("Kanal")
+        before = list(self.mixer.tx)
         self.mixer.set_tx(ch, on)
-        await self.broadcast({"type": "tx", "tx": list(self.mixer.tx)})
+        if self.mixer.tx != before:
+            log.info("TX %s: %s", ch + 1, "an" if on else "aus")
+            await self.broadcast({"type": "tx", "tx": list(self.mixer.tx)})
 
     async def on_message(self, client, msg):
         t = msg.get("type")
@@ -220,14 +225,21 @@ class App:
             if path == "/api/state":
                 body = self.state_msg()
             elif path == "/api/tx":
-                ch = int(q["ch"][0]) - 1
-                on = q.get("on", ["1"])[0].lower() in ("1", "true", "on", "tx")
-                await self.set_tx(ch, on)
-                body = {"ok": True, "tx": list(self.mixer.tx)}
+                truthy = ("1", "true", "on", "tx")
+                if "all" in q:
+                    vals = [v.strip().lower() in truthy for v in q["all"][0].split(",")]
+                    if len(vals) != NCH:
+                        raise ValueError("all")
+                    for ch, on in enumerate(vals):
+                        await self.set_tx(ch, on)
+                else:
+                    ch = int(q["ch"][0]) - 1
+                    await self.set_tx(ch, q.get("on", ["1"])[0].lower() in truthy)
+                body = {"ok": True, "tx": list(self.mixer.tx), "timeout": self.mixer.tx_timeout}
             else:
                 code, body = 404, {"error": "unbekannt"}
         except (KeyError, ValueError, IndexError):
-            code, body = 400, {"error": "ch=1..4 und on=0/1 angeben"}
+            code, body = 400, {"error": "ch=1..4 und on=0/1 oder all=0,0,0,0 angeben"}
         data = json.dumps(body).encode()
         writer.write((f"HTTP/1.1 {code} {'OK' if code == 200 else 'Error'}\r\nContent-Type: application/json\r\n"
                       f"Content-Length: {len(data)}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n").encode()
@@ -298,6 +310,8 @@ class App:
         rev = None
         while True:
             await asyncio.sleep(1 / hz)
+            if self.mixer.expire_tx():          # auch ohne Audio (Interface fehlt)
+                await self.broadcast({"type": "tx", "tx": list(self.mixer.tx)})
             m = self.mixer.read_meters()
             if not self.clients:
                 continue

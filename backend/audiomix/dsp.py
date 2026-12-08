@@ -7,7 +7,9 @@ innerhalb des Blocks linear interpoliert, damit nichts klickt. Der Limiter
 arbeitet mit einem Block Vorschau (Lookahead) und hält die Decke sicher.
 """
 import copy
+import logging
 import math
+import time
 
 import numpy as np
 from scipy.signal import sosfilt
@@ -27,12 +29,15 @@ MODES = {
     "digi": {"label": "DIGI", "bp": {"on": True, "lo": 100, "hi": 3200}, "agc": {"speed": "slow"}},
 }
 AGC_SPEED = {"fast": (0.15, 30.0), "slow": (0.8, 8.0)}   # Haltezeit s, Rücklauf dB/s
-COLORS = ("lime", "petrol", "orange", "pink")              # Farben der Kanalzüge in der Oberfläche
+COLORS = ("lime", "petrol", "orange", "pink")
+# Stummschalten beim Senden: nie, wenn das eigene Funkgerät sendet, wenn irgendeines sendet
+TXMUTE = ("off", "own", "any")
+TX_TIMEOUT = 10.0      # s ohne Bestätigung -> Sendezustand verfällt (Absturz des Melders)              # Farben der Kanalzüge in der Oberfläche
 MAX_SRC_IN = 32
 
 
 def _channel(name, pan, mode, color, src_in):
-    ch = {"name": name, "color": color, "src": {"dev": "", "in": src_in}, "trim": 0.0, "vol": -6.0, "pan": pan, "mute": False, "solo": False, "txmute": True,
+    ch = {"name": name, "color": color, "src": {"dev": "", "in": src_in}, "trim": 0.0, "vol": -6.0, "pan": pan, "mute": False, "solo": False, "txmute": "any",
           "mode": mode,
           "bp": {"on": True, "lo": 250, "hi": 2800},
           "notch": {"on": False, "f": 1000, "q": 12},
@@ -55,7 +60,7 @@ RANGES = {
     "notch": {"f": (100, 3900), "q": (1, 40)},
     "agc": {"target": (-30, -3), "maxgain": (0, 40), "thr": (-90, -20)},
 }
-BOOLS = {"master": ("spk_on", "phones_on", "mono", "mute"), "ch": ("mute", "solo", "txmute"),
+BOOLS = {"master": ("spk_on", "phones_on", "mono", "mute"), "ch": ("mute", "solo"),
          "bp": ("on",), "notch": ("on",), "agc": ("on",)}
 BP_MIN_WIDTH = 100
 
@@ -108,6 +113,11 @@ def sanitize_state(s):
                 dst["name"] = clean_name(src["name"]) or dst["name"]
             if src.get("mode") in MODES:
                 dst["mode"] = src["mode"]
+            if "txmute" in src:
+                try:
+                    dst["txmute"] = parse_txmute(src["txmute"])
+                except ValueError:
+                    pass
             if src.get("color") in COLORS:
                 dst["color"] = src["color"]
             sr = src.get("src")
@@ -128,6 +138,17 @@ def sanitize_state(s):
 
 def clean_name(v):
     return "".join(c for c in str(v) if c.isprintable())[:12].strip()
+
+
+def parse_txmute(v):
+    """'off'/'own'/'any'; ältere Zustände speicherten true/false."""
+    if v is True:
+        return "own"
+    if v is False:
+        return "off"
+    if v in TXMUTE:
+        return v
+    raise ValueError(f"TX-Mute: {v}")
 
 
 def clean_dev(v):
@@ -175,6 +196,8 @@ def apply_set(state, path, value):
             ch[k] = clean_name(value) or ch[k]
         elif k == "mode":
             apply_mode(ch, value)
+        elif k == "txmute":
+            ch[k] = parse_txmute(value)
         elif k == "color":
             if value not in COLORS:
                 raise ValueError(f"unbekannte Farbe: {value}")
@@ -286,7 +309,9 @@ class Mixer:
         self.gr = np.zeros(NCH)
         self.g_spk = 0.0
         self.g_ph = 0.0
-        self.tx = [False] * NCH               # Sendezustand je Funkgerät (später per CAT)
+        self.tx = [False] * NCH               # Sendezustand je Funkgerät (vom Shack-Server per CAT)
+        self.tx_time = [0.0] * NCH            # letzte Bestätigung (time.monotonic)
+        self.tx_timeout = TX_TIMEOUT
         self.t = 0
         self.g_lim = 1.0
         self.need_prev = 1.0
@@ -308,8 +333,23 @@ class Mixer:
         self.state = sanitize_state(state)
         self._dirty = True
 
-    def set_tx(self, ch, on):
+    def set_tx(self, ch, on, now=None):
+        """Sendezustand melden. 'An' muss spätestens alle tx_timeout Sekunden
+        bestätigt werden, sonst verfällt er (Melder abgestürzt, Netz weg)."""
         self.tx[ch] = bool(on)
+        self.tx_time[ch] = time.monotonic() if now is None else now
+
+    def expire_tx(self, now=None):
+        """Abgelaufene Sendezustände zurücksetzen. Gibt True zurück, wenn sich etwas geändert hat."""
+        now = time.monotonic() if now is None else now
+        changed = False
+        for i in range(NCH):
+            if self.tx[i] and now - self.tx_time[i] > self.tx_timeout:
+                self.tx[i] = False
+                changed = True
+                logging.getLogger("audiomix").warning(
+                    "TX %d: keine Bestätigung seit %.0f s - Stummschaltung aufgehoben", i + 1, self.tx_timeout)
+        return changed
 
     def _prepare(self):
         self._dirty = False
@@ -323,10 +363,11 @@ class Mixer:
         st = st or self.st or self.state
         chs = st["ch"]
         solo = any(c["solo"] for c in chs)
+        any_tx = any(self.tx)
         out = []
         for i, c in enumerate(chs):
             on = c["solo"] if solo else not c["mute"]
-            if self.tx[i] and c["txmute"]:
+            if (c["txmute"] == "own" and self.tx[i]) or (c["txmute"] == "any" and any_tx):
                 on = False
             out.append(on)
         return out
@@ -342,6 +383,8 @@ class Mixer:
             x = np.pad(x, ((0, 0), (0, NCH - x.shape[1])))
         if self._dirty or self.st is None:
             self._prepare()
+        if any(self.tx):
+            self.expire_tx()
         st, fs = self.st, self.fs
         aud = self.audible(st)
         L = np.zeros(n)

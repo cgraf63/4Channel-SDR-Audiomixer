@@ -120,16 +120,76 @@ def test_mute_solo_tx():
     s["ch"][2]["solo"] = True
     assert m.audible(s) == [False, False, True, False]
     s["ch"][2]["solo"] = False
+    s["ch"][1]["mute"] = False
+    # Voreinstellung "any": sendet irgendein Funkgerät, sind alle stumm
     m.set_tx(0, True)
-    assert m.audible(s) == [False, False, True, True]
-    s["ch"][0]["txmute"] = False
-    assert m.audible(s) == [True, False, True, True]
+    assert m.audible(s) == [False] * 4
+    for c in s["ch"]:
+        c["txmute"] = "own"
+    assert m.audible(s) == [False, True, True, True]
+    s["ch"][0]["txmute"] = "off"
+    s["ch"][2]["txmute"] = "any"
+    assert m.audible(s) == [True, True, False, True]
     # TX-Stummschaltung wirkt im Signal
     s = flat_state()
     m = Mixer(s)
-    m.set_tx(0, True)
+    m.set_tx(3, True)
     y = run(m, tone(1000, 0.1))
     assert out_level(y) < -100
+
+
+def test_tx_timeout_and_legacy():
+    m = Mixer(flat_state())
+    m.set_tx(1, True, now=100.0)
+    assert not m.expire_tx(now=109.0) and m.tx[1]
+    m.set_tx(1, True, now=109.0)                 # Herzschlag
+    assert not m.expire_tx(now=118.0) and m.tx[1]
+    assert m.expire_tx(now=119.5) and not m.tx[1]
+    s = sanitize_state({"ch": [{"txmute": True}, {"txmute": False}, {"txmute": "own"}, {"txmute": "x"}]})
+    assert [c["txmute"] for c in s["ch"]] == ["own", "off", "own", "any"]
+    assert apply_set(s, "ch.0.txmute", "any") == "any"
+    try:
+        apply_set(s, "ch.0.txmute", "immer")
+        raise AssertionError("ungültiger Wert angenommen")
+    except ValueError:
+        pass
+
+
+def test_api_tx():
+    """HTTP-Schnittstelle für den Shack-Server, über einen echten Socket."""
+    import asyncio
+    import json
+    import os
+    import tempfile
+    from audiomix.server import App, Store
+
+    async def get(port, path):
+        r, w = await asyncio.open_connection("127.0.0.1", port)
+        w.write(f"GET {path} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+        await w.drain()
+        data = await r.read()
+        w.close()
+        head, _, body = data.partition(b"\r\n\r\n")
+        return int(head.split()[1]), json.loads(body)
+
+    async def main():
+        tmp = tempfile.mkdtemp()
+        m = Mixer(flat_state())
+        app = App(m, Store(os.path.join(tmp, "s.json")), tmp, {"mode": "sim"})
+        srv = asyncio.create_task(app.serve("127.0.0.1", 18765))
+        await asyncio.sleep(0.3)
+        code, b = await get(18765, "/api/tx?all=0,1,0,0")
+        assert code == 200 and b["tx"] == [False, True, False, False] and b["timeout"] == 10.0
+        code, b = await get(18765, "/api/tx?ch=1&on=1")
+        assert b["tx"] == [True, True, False, False]
+        code, b = await get(18765, "/api/tx?all=1,0")
+        assert code == 400
+        code, b = await get(18765, "/api/tx?ch=7&on=1")
+        assert code == 400
+        code, b = await get(18765, "/api/state")
+        assert b["tx"] == [True, True, False, False] and b["state"]["ch"][0]["txmute"] == "any"
+        srv.cancel()
+    asyncio.run(main())
 
 
 def test_master_outputs():
