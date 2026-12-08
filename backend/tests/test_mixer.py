@@ -7,6 +7,7 @@ import numpy as np
 
 from audiomix.dsp import (DEFAULT_STATE, FS, NCH, VOL_OFF, Mixer, apply_set, pan_gains, sanitize_state)
 from audiomix.simsource import ShackSim
+from audiomix.usbsrc import SourceRing
 
 N = 256
 
@@ -156,7 +157,11 @@ def test_apply_set_and_sanitize():
     assert apply_set(s, "ch.1.mode", "cw") == "cw" and s["ch"][1]["bp"]["hi"] == 950
     assert apply_set(s, "ch.1.bp.lo", 940) == 850       # bleibt 100 Hz unter hi
     assert apply_set(s, "master.mono", 1) is True
-    for bad in ("__class__", "ch.4.vol", "ch.0.agc.speed", "ch.-1.vol", "master.x", "ch.0.mode"):
+    assert apply_set(s, "ch.0.color", "pink") == "pink" and apply_set(s, "ch.0.src.in", 99) == 32
+    assert apply_set(s, "ch.0.src.dev", "  FTDX-10 USB  ") == "FTDX-10 USB"
+    assert sanitize_state({"ch": [{"color": "rot", "src": {"dev": 5, "in": "x"}}]})["ch"][0]["color"] == "lime"
+    for bad in ("__class__", "ch.4.vol", "ch.0.agc.speed", "ch.-1.vol", "master.x", "ch.0.mode", "ch.0.color",
+                "ch.0.src.x"):
         try:
             apply_set(s, bad, "nan" if bad != "ch.0.mode" else "fm")
             raise AssertionError(f"hätte abgelehnt werden müssen: {bad}")
@@ -167,6 +172,95 @@ def test_apply_set_and_sanitize():
         raise AssertionError("NaN angenommen")
     except ValueError:
         pass
+
+
+def _ring_run(ppm, wblock=480, rblock=256, secs=60):
+    """Funkgerät mit eigenem Takt (ppm) schreibt 440 Hz in Blöcken, das Interface liest im eigenen Takt."""
+    fs_w = FS * (1 + ppm * 1e-6)
+    ring = SourceRing(2, rblock)
+    tw = tr = 0.0
+    nw = 0
+    outs = []
+    while tr < secs:
+        if tw <= tr:
+            t = (nw + np.arange(wblock)) / fs_w
+            ring.write(np.stack([np.sin(2 * math.pi * 440 * t), np.zeros(wblock)], axis=1))
+            nw += wblock
+            tw += wblock / fs_w
+        else:
+            outs.append(ring.read(rblock)[:, 0])
+            tr += rblock / FS
+    return ring, np.concatenate(outs)
+
+
+def test_usb_ring_drift():
+    for ppm in (150, -150, 0):
+        ring, y = _ring_run(ppm)
+        assert ring.underruns == 0 and ring.overruns == 0, (ppm, ring.underruns, ring.overruns)
+        assert abs((ring.ratio - 1) * 1e6 - ppm) < 30, (ppm, ring.ratio)
+        z = y[FS * 20:]                       # nach dem Einschwingen
+        # Sinus ohne Sprünge: zweite Ableitung bleibt klein (Knacken wäre ein Ausreisser)
+        d2 = np.abs(np.diff(z, 2))
+        assert d2.max() < 2.5 * (2 * math.pi * 440 / FS) ** 2 + 2e-4, (ppm, d2.max())
+        assert abs(np.max(np.abs(z)) - 1) < 0.01
+
+
+def test_audio_manager_sources():
+    """Haupt-Interface plus USB-Funkgerät mit nachgebautem sounddevice."""
+    import argparse
+    import types
+    from audiomix.__main__ import AudioManager
+    from audiomix.dsp import src_signature
+    made = []
+
+    class Stream:
+        def __init__(self, **kw):
+            self.kw, self.active, self.latency = kw, True, (0.005, 0.005)
+            made.append(self)
+
+        def start(self):
+            pass
+
+        def abort(self):
+            self.active = False
+
+        def close(self):
+            pass
+    devs = [{"name": "bcm2835 Headphones", "max_input_channels": 0, "max_output_channels": 2},
+            {"name": "UMC404HD 192k: USB Audio (hw:2,0)", "max_input_channels": 4, "max_output_channels": 4},
+            {"name": "USB Audio CODEC: Audio (hw:3,0)", "max_input_channels": 2, "max_output_channels": 2}]
+    sd = types.SimpleNamespace(_terminate=lambda: None, _initialize=lambda: None, Stream=Stream, InputStream=Stream,
+                               default=types.SimpleNamespace(device=(0, 0)),
+                               query_devices=lambda i=None: devs if i is None else devs[i])
+    s = flat_state()
+    for c in s["ch"]:
+        c["pan"] = -1.0
+    apply_set(s, "ch.2.src.dev", "USB Audio CODEC: Audio")
+    apply_set(s, "ch.2.src.in", 2)
+    apply_set(s, "ch.3.src.dev", "Xiegu fehlt")
+    m, info = Mixer(s), {}
+    am = AudioManager(m, argparse.Namespace(device="UMC404", speaker=[1, 2], phones=[3, 4], block=N), info)
+    assert am._open(sd)
+    usb, main = made
+    assert usb.kw["device"] == 2 and usb.kw["channels"] == 2 and main.kw["device"] == (1, 1)
+    assert info["src_status"] == ["ok", "ok", "ok", "Gerät fehlt"], info["src_status"]
+    assert [d["name"] for d in info["devices"]] == ["USB Audio CODEC: Audio"]
+    t = np.arange(N * 40) / FS
+    uin = np.zeros((len(t), 2), np.float32)
+    uin[:, 1] = 0.1 * np.sin(2 * math.pi * 1000 * t)
+    outs = []
+    for k in range(40):
+        usb.kw["callback"](uin[k * N:(k + 1) * N], N, None, None)
+        o = np.zeros((N, 4), np.float32)
+        main.kw["callback"](np.zeros((N, 4), np.float32), o, N, None, None)
+        outs.append(o)
+    o = np.concatenate(outs)[N * 20:]
+    assert abs(np.abs(o[:, 0]).max() - 0.1) < 0.002 and np.abs(o[:, 1]).max() < 1e-6
+    apply_set(s, "ch.2.src.in", 1)
+    m.set_state(s)
+    assert src_signature(m.state) != am.sig
+    am._close()
+    assert not usb.active and not main.active
 
 
 def test_sim_and_speed():

@@ -1,7 +1,8 @@
 # Argumente für den Audio-Mixer. Nach Änderungen: sudo systemctl restart audiomix
-#   --device   Teil des Gerätenamens (UMC404, Scarlett ...) oder Nummer
-#   --inputs   Eingänge der Kanäle 1-4 am Interface (FTDX10, RGO ONE, FTX-1, QMX+), 0 = keiner
-#   --speaker  Ausgänge L,R für die Lautsprecher (UMC404HD: 1,2 = MAIN OUT)
-#   --phones   Ausgänge L,R für den Kopfhörer   (UMC404HD: 3,4), 0,0 = keiner
+#   --device   Haupt-Interface (Takt und Ausgänge): Teil des Gerätenamens (UMC404, Scarlett ...) oder Nummer
+#   --speaker  Ausgänge L,R für die Lautsprecher (UMC404HD: 1,2), 0,0 = keine
+#   --phones   Ausgänge L,R für den Kopfhörer   (UMC404HD: 3,4), 0,0 = keine
 #   --block    auto = 256 auf Pi 4/5, 512 auf Zero 2 W / Pi 3
-AUDIOMIX_ARGS=--device UMC404 --inputs 1,2,3,4 --speaker 1,2 --phones 3,4 --block auto --port 8080 --state /var/lib/audiomix/state.json
+# Namen, Farben und Quellen der Kanäle (Interface-Eingang oder USB-Funkgerät)
+# stellst du in der Weboberfläche unter SETUP ein.
+AUDIOMIX_ARGS=--device UMC404 --speaker 1,2 --phones 3,4 --block auto --port 8080 --state /var/lib/audiomix/state.json

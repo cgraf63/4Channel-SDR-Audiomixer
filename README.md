@@ -1,6 +1,6 @@
 # SHACK AUDIO MIXER (4 Kanäle, Empfang)
 
-Mischt das Empfangs-Audio von vier Funkgeräten auf Lautsprecher und Kopfhörer. Ein Raspberry Pi 4 rechnet pro Kanal Bandpass, Notch und AGC. Bedient wird der Mixer über eine Weboberfläche im Stil des Shack-Servers.
+Mischt das Empfangs-Audio von vier Funkgeräten auf Lautsprecher und Kopfhörer. Teil der SHACK-SERVER-Familie. Ein Raspberry Pi 4 rechnet pro Kanal Bandpass, Notch und AGC. Bedient wird der Mixer über eine Weboberfläche im Stil des Shack-Servers.
 
 ![Weboberfläche](docs/oberflaeche.png)
 
@@ -27,6 +27,8 @@ QMX+    Kopfhörer                   ──Trenntrafo──> UMC404HD IN 4 ─�
 | 3 | FTX-1 | Buchse mit festem Pegel, sonst Kopfhörer | **offen**: welche Buchse? | DIGI |
 | 4 | QMX+ | Kopfhörer (USB gehört WSJT-X) | hängt vom Lautstärkeregler ab | SSB |
 
+Statt über einen analogen Eingang kann jeder Kanal auch direkt von einem **USB-Funkgerät** am Pi kommen (siehe Setup). Ein USB-Audiogerät kann aber nur ein Rechner gleichzeitig nutzen: Hängt das Funkgerät am Pi, steht es WSJT-X am PC nicht zur Verfügung.
+
 Bei Abgriffen am Kopfhörer- oder Lautsprecherausgang den Lautstärkeregler am Funkgerät einmal einstellen und dann stehen lassen. Die AGC im Mixer gleicht kleinere Unterschiede aus.
 
 ## Hardware
@@ -41,7 +43,17 @@ Bei Abgriffen am Kopfhörer- oder Lautsprecherausgang den Lautstärkeregler am F
 
 ## Funktionen
 
-Pro Kanal:
+### Setup (Knopf SETUP oder Doppelklick auf einen Kanalnamen)
+
+Pro Kanal, gespeichert auf dem Pi:
+
+- **Name** (bis 12 Zeichen), erscheint überall in der Oberfläche
+- **Farbe**: Lime, Petrol, Orange oder Pink. Kanalzug, Eingangszeile, Spektrum und Detailkarten erscheinen in dieser Farbe. Alles Allgemeine (Kopf, Setup, Master) ist Petrol.
+- **Quelle**: ein Eingang des UMC404HD oder ein **USB-Audiogerät** (z. B. ein Funkgerät per USB am Pi) mit Kanalwahl. Der Status zeigt, ob die Quelle läuft. **GERÄTE NEU SUCHEN** nach dem Einstecken eines Geräts.
+
+Ein USB-Funkgerät hat seinen eigenen Takt (einige 10 ppm Abweichung zum UMC404HD). Ein Puffer mit Regelung gleicht das aus, indem er das Lesetempo um bis zu ±0,5 % anpasst. Die Tonhöhe ändert sich dabei unhörbar wenig, es gibt keine Aussetzer oder Knackser. Das UMC404HD bleibt der Takt für alles und liefert die Ausgänge. Wird ein USB-Gerät abgezogen, wird nur sein Kanal still. Die Geräte werden mit ihrem Namen ohne ALSA-Nummer (`hw:3,0`) gespeichert, damit die Zuordnung nach einem Neustart oder nach Umstecken erhalten bleibt. USB-Quellen müssen 48 kHz können (bei Funkgeräten üblich).
+
+### Mischfunktionen pro Kanal
 
 | Funktion | Umsetzung |
 |---|---|
@@ -63,22 +75,23 @@ Alle Verstärkungen werden pro Block berechnet und innerhalb des Blocks interpol
 ## Weboberfläche (`web/index.html`)
 
 - Oben vier Kanalzüge und der Master, darunter das grosse Spektrum des gewählten Kanals (Klick auf einen Kanalzug oder die Namen über dem Spektrum), rechts die Eingangspegel mit Trim und TX-MUTE, unten Bandpass, Notch und AGC des gewählten Kanals.
-- Doppelklick auf einen Kanalnamen benennt ihn um.
-- Farbschemata: Lime, Petrol, Orange, Pink (auch per URL `#theme=petrol`).
+- Doppelklick auf einen Kanalnamen öffnet das Setup.
+- Allgemeine Elemente in Petrol, jeder Kanal in seiner gewählten Farbe (Lime, Petrol, Orange, Pink). Oben links das SHACK-SERVER-Logo.
 - Ohne Backend läuft die Seite im **DEMO**-Modus mit simulierten Signalen.
 - Läuft auf Handy und Tablet, die Fader lassen sich mit dem Finger ziehen.
 
 ### WebSocket-Protokoll (`/ws`, JSON)
 
 Server → Client
-- `{type:"state", state:{master:{...}, ch:[4×{...}]}, info:{mode, device, fs, block, outputs}, tx:[4], modes:{...}}`
+- `{type:"state", state:{master:{...}, ch:[4×{...}]}, info:{mode, device, fs, block, outputs, main, devices, src_status}, tx:[4], modes:{...}}`
 - `{type:"set", path, value}`: Änderung durch einen anderen Client
 - `{type:"meters", in:[4], out:[4], agc:[4], L, R, limit, tx:[4], xruns}`: Pegel in dBFS, 20 Hz
 - `{type:"spectrum", pre:[4][256], post:[4][256]}`: ganze dB, Bins linear von 0 bis 4000 Hz, 10 Hz
 
 Client → Server
 - `{type:"hello"}`
-- `{type:"set", path:"ch.0.vol", value:-6}`. Pfade: `master.spk|phones|spk_on|phones_on|mono|mute`, `ch.N.trim|vol|pan|mute|solo|txmute|name|mode`, `ch.N.bp.on|lo|hi`, `ch.N.notch.on|f|q`, `ch.N.agc.on|target|maxgain|thr|speed` (N = 0…3)
+- `{type:"rescan"}`: Audiogeräte neu suchen
+- `{type:"set", path:"ch.0.vol", value:-6}`. Pfade: `master.spk|phones|spk_on|phones_on|mono|mute`, `ch.N.trim|vol|pan|mute|solo|txmute|name|mode|color`, `ch.N.src.dev|in` (dev leer = Interface), `ch.N.bp.on|lo|hi`, `ch.N.notch.on|f|q`, `ch.N.agc.on|target|maxgain|thr|speed` (N = 0…3)
 - `{type:"tx", ch:0, on:true}`
 
 ### HTTP-Schnittstelle für den Shack-Server
@@ -99,9 +112,10 @@ Das Backend ist ein einziges Python-Programm. Die Audio-Kette rechnet mit numpy/
 |---|---|
 | `audiomix/dsp.py` | Mixer: Filter, AGC, Pan, Summe, Limiter, Pegel und Spektren |
 | `audiomix/server.py` | HTTP, WebSocket, `/api/…`, Speichern des Zustands |
-| `audiomix/__main__.py` | Start, Audiogerät, Zuordnung der Ein- und Ausgänge |
+| `audiomix/__main__.py` | Start, Haupt-Interface und USB-Quellen, Zuordnung der Ein- und Ausgänge |
+| `audiomix/usbsrc.py` | Puffer mit Taktausgleich für USB-Quellen |
 | `audiomix/simsource.py` | Testsignale: SSB, CW (Morse mit QSB), FT8-ähnliche 8-FSK, SSB mit Träger |
-| `tests/test_mixer.py` | Offline-Tests: Limiter, Pan, Bandpass, Notch, AGC, Mute/Solo/TX, Ausgänge, Eingabeprüfung |
+| `tests/test_mixer.py` | Offline-Tests: Limiter, Pan, Bandpass, Notch, AGC, Mute/Solo/TX, Ausgänge, Eingabeprüfung, Taktausgleich ±150 ppm, Geräteverwaltung mit nachgebautem Interface |
 
 Blockgrösse `auto`: 256 Samples auf Pi 4/5 (5,3 ms), 512 auf Zero 2 W/Pi 3. Beim Empfang stören einige Millisekunden Latenz nicht, dafür gibt es viel Reserve gegen Aussetzer.
 
@@ -155,7 +169,7 @@ cd 4Channel-SDR-Audiomixer
 sudo ./deploy/install.sh
 ```
 
-- Einstellungen: `/etc/default/audiomix` (Gerät, Eingänge, Ausgänge, Blockgrösse, Port), danach `sudo systemctl restart audiomix`
+- Einstellungen: `/etc/default/audiomix` (Haupt-Interface, Ausgänge, Blockgrösse, Port), danach `sudo systemctl restart audiomix`
 - Audiogeräte anzeigen: `cd /opt/audiomix/backend && sudo -u audiomix ../venv/bin/python -m audiomix --list-devices`
 - Log: `journalctl -u audiomix -f`
 - Empfohlen ist Raspberry Pi OS **Lite**. Läuft PipeWire/PulseAudio, belegt es die Soundkarte möglicherweise.
@@ -175,7 +189,9 @@ python3 -m tests.test_mixer                     # Offline-Tests
 - [x] Weboberfläche mit Spektren und vier Farbschemata, Demo-Modus
 - [x] Server mit WebSocket und HTTP-Schnittstelle für den Sendezustand
 - [x] systemd-Dienst, Installationsskript, Image mit WLAN-Einrichtung per Hotspot
+- [x] Setup: Name, Farbe und Quelle pro Kanal, USB-Funkgeräte mit Taktausgleich
 - [ ] Klären: fester Pegel an ACC1 des RGO One, passende Buchse am FTX-1
+- [ ] Prüfen: Bluetooth-Empfang (FTX-1 mit BU-6, Xiegu X6100) als weitere Quelle
 - [ ] Test auf dem Pi mit UMC404HD und den vier Funkgeräten, Feinabstimmung der Voreinstellungen
 - [ ] Stummschalten beim Senden: Shack-Server meldet den Sendezustand per CAT an `/api/tx`
 - [ ] Sende-Weiche für das Mikrofon über den Voice-Prozessor

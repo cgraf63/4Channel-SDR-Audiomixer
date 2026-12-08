@@ -27,10 +27,12 @@ MODES = {
     "digi": {"label": "DIGI", "bp": {"on": True, "lo": 100, "hi": 3200}, "agc": {"speed": "slow"}},
 }
 AGC_SPEED = {"fast": (0.15, 30.0), "slow": (0.8, 8.0)}   # Haltezeit s, Rücklauf dB/s
+COLORS = ("lime", "petrol", "orange", "pink")              # Farben der Kanalzüge in der Oberfläche
+MAX_SRC_IN = 32
 
 
-def _channel(name, pan, mode):
-    ch = {"name": name, "trim": 0.0, "vol": -6.0, "pan": pan, "mute": False, "solo": False, "txmute": True,
+def _channel(name, pan, mode, color, src_in):
+    ch = {"name": name, "color": color, "src": {"dev": "", "in": src_in}, "trim": 0.0, "vol": -6.0, "pan": pan, "mute": False, "solo": False, "txmute": True,
           "mode": mode,
           "bp": {"on": True, "lo": 250, "hi": 2800},
           "notch": {"on": False, "f": 1000, "q": 12},
@@ -42,8 +44,8 @@ def _channel(name, pan, mode):
 
 DEFAULT_STATE = {
     "master": {"spk": -6.0, "spk_on": True, "phones": -10.0, "phones_on": True, "mono": False, "mute": False},
-    "ch": [_channel("FTDX10", -0.6, "ssb"), _channel("RGO ONE", -0.2, "cw"),
-           _channel("FTX-1", 0.2, "digi"), _channel("QMX+", 0.6, "ssb")],
+    "ch": [_channel("FTDX10", -0.6, "ssb", "lime", 1), _channel("RGO ONE", -0.2, "cw", "orange", 2),
+           _channel("FTX-1", 0.2, "digi", "pink", 3), _channel("QMX+", 0.6, "ssb", "petrol", 4)],
 }
 
 RANGES = {
@@ -106,6 +108,16 @@ def sanitize_state(s):
                 dst["name"] = clean_name(src["name"]) or dst["name"]
             if src.get("mode") in MODES:
                 dst["mode"] = src["mode"]
+            if src.get("color") in COLORS:
+                dst["color"] = src["color"]
+            sr = src.get("src")
+            if isinstance(sr, dict):
+                if isinstance(sr.get("dev"), str):
+                    dst["src"]["dev"] = clean_dev(sr["dev"])
+                try:
+                    dst["src"]["in"] = int(_clamp(sr.get("in", dst["src"]["in"]), 1, MAX_SRC_IN))
+                except (TypeError, ValueError):
+                    pass
             for g in ("bp", "notch", "agc"):
                 _merge(dst[g], src.get(g), g)
             if (src.get("agc") or {}).get("speed") in AGC_SPEED:
@@ -116,6 +128,16 @@ def sanitize_state(s):
 
 def clean_name(v):
     return "".join(c for c in str(v) if c.isprintable())[:12].strip()
+
+
+def clean_dev(v):
+    """Gerätename einer Quelle; leer = das Haupt-Interface (UMC404HD)."""
+    return "".join(c for c in str(v) if c.isprintable())[:80].strip()
+
+
+def src_signature(state):
+    """Ändert sich, sobald eine Quelle umgestellt wird (dann Geräte neu öffnen)."""
+    return tuple((c["src"]["dev"], c["src"]["in"]) for c in state["ch"])
 
 
 def apply_mode(ch, mode):
@@ -153,9 +175,23 @@ def apply_set(state, path, value):
             ch[k] = clean_name(value) or ch[k]
         elif k == "mode":
             apply_mode(ch, value)
+        elif k == "color":
+            if value not in COLORS:
+                raise ValueError(f"unbekannte Farbe: {value}")
+            ch[k] = value
         else:
             raise ValueError(f"unbekannter Pfad: {path}")
         return ch[k]
+    if len(k) == 2 and k[0] == "src":
+        if k[1] == "dev":
+            if not isinstance(value, str):
+                raise ValueError("Gerätename erwartet")
+            ch["src"]["dev"] = clean_dev(value)
+        elif k[1] == "in":
+            ch["src"]["in"] = int(_clamp(value, 1, MAX_SRC_IN))
+        else:
+            raise ValueError(f"unbekannter Pfad: {path}")
+        return ch["src"][k[1]]
     if len(k) == 2 and k[0] in ("bp", "notch", "agc"):
         g, key = k
         d = ch[g]

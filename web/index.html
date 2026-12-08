@@ -23,7 +23,10 @@ body{min-height:100vh;padding:22px 28px 28px;
   background:radial-gradient(1200px 600px at 20% -10%,rgba(var(--rgb),.06),transparent 60%),var(--bg)}
 button{font-family:var(--mono);cursor:pointer}
 
-header{display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:20px}
+header{display:flex;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:20px}
+.brandwrap{display:flex;align-items:center;gap:14px}
+.brandwrap img{width:54px;height:54px;flex:none;filter:drop-shadow(0 0 10px rgba(var(--rgb),.25))}
+.brand .fam{font-family:var(--disp);font-weight:700;font-size:9.5px;letter-spacing:.32em;color:var(--mute);margin-bottom:2px}
 .brand h1{margin:0;font-family:var(--disp);font-weight:900;font-size:30px;letter-spacing:.12em;color:var(--lime);
   text-shadow:0 0 18px var(--limeGlow)}
 .brand p{margin:4px 0 0;color:var(--mute);font-size:12.5px}
@@ -39,9 +42,25 @@ header{display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:2
 .chip{font-family:var(--disp);font-weight:700;font-size:10.5px;letter-spacing:.16em;padding:6px 10px;border-radius:6px;border:1px solid var(--line2);color:var(--mute);white-space:nowrap}
 .chip.live{background:var(--lime);border-color:var(--lime);color:var(--ink);box-shadow:0 0 14px var(--limeGlow)}
 .chip.demo{border-color:var(--amber);color:var(--amber)}
-.themes{display:flex;gap:8px;align-items:center;padding:0 4px}
-.themes button{width:22px;height:22px;border-radius:50%;border:2px solid var(--line2);padding:0}
-.themes button.on{border-color:var(--text);box-shadow:0 0 10px rgba(var(--rgb),.6)}
+.btn.on{background:var(--lime);border-color:var(--lime);color:var(--ink);box-shadow:0 0 14px var(--limeGlow)}
+
+/* ---------- Setup ---------- */
+#setup{grid-column:1/-1;display:none}
+#setup.open{display:block}
+.srow{display:grid;grid-template-columns:34px minmax(120px,1fr) auto minmax(180px,1.6fr) 110px minmax(140px,1fr);gap:10px 16px;align-items:center;
+  padding:12px 0;border-bottom:1px dashed var(--line)}
+.srow.head{padding-top:0;color:var(--mute);font-size:10px;letter-spacing:.14em}
+.srow .idx{font-family:var(--disp);font-size:12px;color:var(--lime)}
+.srow input[type=text],.srow select{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:13px}
+.srow input[type=text]{font-family:var(--disp);font-weight:700;letter-spacing:.08em;color:var(--lime)}
+.srow input[type=text]:focus,.srow select:focus{outline:none;border-color:var(--lime)}
+.swatches{display:flex;gap:8px}
+.swatches button{width:24px;height:24px;border-radius:50%;border:2px solid transparent;padding:0;outline-offset:2px}
+.swatches button.on{border-color:var(--text);box-shadow:0 0 12px currentColor}
+.sstat{font-size:11.5px;color:var(--mute)}
+.sstat.ok{color:var(--lime)} .sstat.bad{color:var(--amber)}
+.sfoot{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-top:14px}
+.sfoot .ihint{flex:1;min-width:260px}
 
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:20px}
 .panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:18px 20px;
@@ -175,6 +194,10 @@ input[type=range].pan::-moz-range-progress{background:var(--track)}
   .brand h1{font-size:24px}
   .hdr-right{margin-left:0}
   .panel>.ptitle .sub{display:none}
+  .srow{grid-template-columns:30px 1fr auto;}
+  .srow.head{display:none}
+  .srow .ssrc{grid-column:2/-1} .srow .sin{grid-column:2/3} .srow .sstat{grid-column:2/-1}
+  .brandwrap img{width:42px;height:42px}
   :root{--fh:160px}
   .mixer{gap:10px}
   .strip{padding:12px 10px 14px}
@@ -184,21 +207,36 @@ input[type=range].pan::-moz-range-progress{background:var(--track)}
 </head>
 <body>
 <header>
-  <div class="brand">
-    <h1>AUDIO MIX</h1>
-    <p>FTDX10 · RGO ONE · FTX-1 · QMX+ → UMC404HD → Pi → Lautsprecher / Kopfhörer</p>
+  <div class="brandwrap">
+    <img src="assets/shack-server-logo.svg" alt="SHACK-SERVER" title="Teil der SHACK-SERVER-Familie">
+    <div class="brand">
+      <div class="fam">SHACK-SERVER</div>
+      <h1>AUDIO MIX</h1>
+      <p id="subline">FTDX10 · RGO ONE · FTX-1 · QMX+ → UMC404HD → Pi → Lautsprecher / Kopfhörer</p>
+    </div>
   </div>
   <div class="hdr-right">
-    <div class="themes" id="themes" title="Farbschema"></div>
+    <button class="btn" id="setupBtn" title="Namen, Farben und Audioquellen der Kanäle">SETUP</button>
     <span class="chip demo" id="status">DEMO</span>
     <button class="btn kill" id="muteAll" title="Alle Ausgänge stumm">MUTE ALL</button>
   </div>
 </header>
 
 <main class="grid">
+  <section class="panel" id="setup">
+    <div class="ptitle"><h2>SETUP · KANÄLE</h2><span class="sub">Änderungen werden auf dem Pi gespeichert</span></div>
+    <div id="setupRows"></div>
+    <div class="sfoot">
+      <button class="btn" id="rescanBtn" title="Nach neu eingesteckten Audiogeräten suchen">GERÄTE NEU SUCHEN</button>
+      <div class="ihint">Quelle <b>UMC404HD</b>: analoger Eingang über Trenntrafo. Quelle <b>USB-Gerät</b>: Funkgerät direkt per USB am Pi, Takt wird automatisch angeglichen.
+        Ein USB-Funkgerät kann nur ein Rechner gleichzeitig nutzen – hängt es am Pi, steht es WSJT-X am PC nicht zur Verfügung. Umstellen der Quelle unterbricht den Ton kurz.</div>
+      <button class="btn" id="setupClose">FERTIG</button>
+    </div>
+  </section>
+
   <section class="mixer" id="mixer"></section>
 
-  <section class="panel">
+  <section class="panel" id="specPanel">
     <div class="ptitle">
       <h2>SPECTRUM</h2>
       <div class="seg" id="focusSeg"></div>
@@ -241,22 +279,24 @@ const THEMES = {
 };
 const CSSMAP = {acc:'--lime', acc2:'--lime2', rgb:'--rgb', bg:'--bg', panel:'--panel', panel2:'--panel2', line:'--line', line2:'--line2', text:'--text', mute:'--mute', faint:'--faint',
   ink:'--ink', track:'--track', pre:'--pre', eq:'--eq', specBg:'--specBg', meterBg:'--meterBg', amber:'--amber', red:'--red', axis:'--axis'};
-let T = THEMES.lime;
-function applyTheme(n){
-  if (!THEMES[n]) n = 'lime'; T = THEMES[n];
-  const r = document.documentElement.style;
-  for (const k in CSSMAP) r.setProperty(CSSMAP[k], T[k]);
-  r.setProperty('--limeDim', T.line2); r.setProperty('--limeGlow', `rgba(${T.rgb},.35)`);
-  try { localStorage.setItem('am_theme', n); } catch(e) {}
-  document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b.dataset.t === n));
+/* Allgemeine Funktionen in Petrol, jeder Kanal in seiner eigenen Farbe.
+   Die Farbe gilt für ein Element und alles darin (CSS-Variablen am Element). */
+const T = THEMES.petrol;
+const COLOR_NAMES = {lime:'Lime', petrol:'Petrol', orange:'Orange', pink:'Pink'};
+function themeVars(el, n){
+  const t = THEMES[n] || THEMES.petrol, r = el.style;
+  if (el.dataset.theme === n) return; el.dataset.theme = n;
+  for (const k in CSSMAP) r.setProperty(CSSMAP[k], t[k]);
+  r.setProperty('--limeDim', t.line2); r.setProperty('--limeGlow', `rgba(${t.rgb},.35)`);
 }
-(function(){
-  const box = document.getElementById('themes');
-  for (const n in THEMES) { const b = document.createElement('button'); b.dataset.t = n; b.title = n; b.style.background = THEMES[n].sw; b.onclick = () => applyTheme(n); box.appendChild(b); }
-  let n = (location.hash.match(/theme=(\w+)/) || [])[1];
-  if (!n) try { n = localStorage.getItem('am_theme'); } catch(e) {}
-  applyTheme(n || 'lime');
-})();
+const accentVars = (el, n) => {           // nur die Akzentfarbe, Hintergründe bleiben Petrol
+  const t = THEMES[n] || THEMES.petrol, r = el.style;
+  if (el.dataset.acc === n) return; el.dataset.acc = n;
+  for (const k of ['acc', 'acc2', 'rgb', 'ink', 'eq', 'pre']) r.setProperty(CSSMAP[k], t[k]);
+  r.setProperty('--limeGlow', `rgba(${t.rgb},.35)`);
+};
+const TC = c => THEMES[state.ch[c].color] || THEMES.petrol;
+themeVars(document.documentElement, 'petrol');
 
 /* ---------- Zustand (Spiegel des Backends) ---------- */
 const FS = 48000, FMAX = 4000, NB = 256, NCH = 4, VOL_OFF = -60;
@@ -267,18 +307,28 @@ const MODES = {
 };
 const AGC_SPEED = {fast:[0.15, 30], slow:[0.8, 8]};
 const clone = o => JSON.parse(JSON.stringify(o));
-function mkCh(name, pan, mode){
-  const c = {name, trim:0, vol:-6, pan, mute:false, solo:false, txmute:true, mode,
+function mkCh(name, pan, mode, color, src){
+  const c = {name, color, src:{dev:'', in:src}, trim:0, vol:-6, pan, mute:false, solo:false, txmute:true, mode,
     bp:{on:true, lo:250, hi:2800}, notch:{on:false, f:1000, q:12},
     agc:{on:true, target:-16, maxgain:20, thr:-60, speed:'slow'}};
   Object.assign(c.bp, MODES[mode].bp); Object.assign(c.agc, MODES[mode].agc); return c;
 }
 const DEFAULT = {
   master:{spk:-6, spk_on:true, phones:-10, phones_on:true, mono:false, mute:false},
-  ch:[mkCh('FTDX10', -0.6, 'ssb'), mkCh('RGO ONE', -0.2, 'cw'), mkCh('FTX-1', 0.2, 'digi'), mkCh('QMX+', 0.6, 'ssb')]
+  ch:[mkCh('FTDX10', -0.6, 'ssb', 'lime', 1), mkCh('RGO ONE', -0.2, 'cw', 'orange', 2), mkCh('FTX-1', 0.2, 'digi', 'pink', 3), mkCh('QMX+', 0.6, 'ssb', 'petrol', 4)]
 };
 let state = clone(DEFAULT), focus = 0, view = 'both', tx = [false, false, false, false];
-try { const s = localStorage.getItem('am_demo_state'); if (s) state = Object.assign(clone(DEFAULT), JSON.parse(s)); } catch(e) {}
+function mergeState(s){
+  const out = clone(DEFAULT); if (!s) return out;
+  Object.assign(out.master, s.master || {});
+  (s.ch || []).forEach((c, i) => { if (out.ch[i] && c) { const d = out.ch[i];
+    for (const k in c) d[k] = (typeof c[k] === 'object' && c[k] && !Array.isArray(c[k])) ? Object.assign(d[k] || {}, c[k]) : c[k]; } });
+  return out;
+}
+try { const s = localStorage.getItem('am_demo_state'); if (s) state = mergeState(JSON.parse(s)); } catch(e) {}
+const DEMO_INFO = {mode:'demo', main:{name:'UMC404HD (Demo)', inputs:4}, devices:[{name:'USB Audio CODEC (Demo)', inputs:2}],
+  src_status:['ok (Demo)', 'ok (Demo)', 'ok (Demo)', 'ok (Demo)'], outputs:['spk', 'phones']};
+const INFO = () => (live && info) ? info : DEMO_INFO;
 try { focus = Math.max(0, Math.min(3, +localStorage.getItem('am_focus') || 0)); } catch(e) {}
 const CH = () => state.ch[focus];
 
@@ -325,7 +375,7 @@ function applyPath(path, value){
 }
 function onMsg(m){
   if (m.type === 'state') {
-    state = Object.assign(clone(DEFAULT), m.state);
+    state = mergeState(m.state);
     if (m.info) info = m.info;
     if (Array.isArray(m.tx)) tx = m.tx;
     syncAll(); setStatus();
@@ -440,11 +490,8 @@ function buildStrip(i){
   const head = el('div', 'shead', `<span class="idx">0${i+1}</span><h2></h2>`);
   const name = head.querySelector('h2');
   head.onclick = () => setFocus(i);
-  name.ondblclick = () => {
-    const n = prompt('Name für Kanal ' + (i+1), ch().name);
-    if (n && n.trim()) { ch().name = n.trim().slice(0, 12); send(P + 'name', ch().name); syncAll(); }
-  };
-  name.title = 'Klick = Spektrum zeigen · Doppelklick = umbenennen';
+  name.ondblclick = () => openSetup(i);
+  name.title = 'Klick = Spektrum zeigen · Doppelklick = Name, Farbe und Quelle einstellen';
   const txb = toggle('txchip', 'TX', () => tx[i], v => { tx[i] = v; sendRaw({type:'tx', ch:i, on:v}); },
     'Sendezustand (kommt später per CAT vom Shack-Server). Klick = Test');
   txb.onclick = e => { e.stopPropagation(); tx[i] = !tx[i]; sendRaw({type:'tx', ch:i, on:tx[i]}); syncAll(); };
@@ -481,6 +528,7 @@ function buildStrip(i){
   s.appendChild(bt);
 
   reg(() => {
+    themeVars(s, ch().color);
     name.textContent = ch().name; s.classList.toggle('sel', focus === i); s.classList.toggle('silent', !audible()[i]);
     rd.querySelector('.v').textContent = fmtDb(ch().vol);
   });
@@ -524,11 +572,73 @@ const muteAll = document.getElementById('muteAll');
 muteAll.onclick = () => { state.master.mute = !state.master.mute; send('master.mute', state.master.mute); syncAll(); };
 reg(() => { muteAll.classList.toggle('on', state.master.mute); document.getElementById('offMark').style.display = state.master.mute ? 'flex' : 'none'; });
 
+/* ---------- Setup: Name, Farbe, Quelle ---------- */
+const setupEl = document.getElementById('setup'), setupBtn = document.getElementById('setupBtn');
+const nameInputs = [];
+function openSetup(i){
+  setupEl.classList.add('open'); setupBtn.classList.add('on');
+  setupEl.scrollIntoView({behavior:'smooth', block:'start'});
+  if (i != null) setTimeout(() => { nameInputs[i].focus(); nameInputs[i].select(); }, 250);
+}
+setupBtn.onclick = () => { if (setupEl.classList.toggle('open')) openSetup(); else setupBtn.classList.remove('on'); };
+document.getElementById('setupClose').onclick = () => { setupEl.classList.remove('open'); setupBtn.classList.remove('on'); };
+document.getElementById('rescanBtn').onclick = e => {
+  sendRaw({type:'rescan'}); e.target.textContent = 'SUCHE …'; setTimeout(() => e.target.textContent = 'GERÄTE NEU SUCHEN', 2500);
+};
+(function(){
+  const box = document.getElementById('setupRows');
+  box.appendChild(el('div', 'srow head', '<span>KANAL</span><span>NAME</span><span>FARBE</span><span>QUELLE</span><span>EINGANG</span><span>STATUS</span>'));
+  for (let i = 0; i < NCH; i++) {
+    const ch = () => state.ch[i], P = `ch.${i}.`;
+    const r = el('div', 'srow', `<span class="idx">0${i+1}</span>`);
+    // Name
+    const ni = el('input'); ni.type = 'text'; ni.maxLength = 12; ni.spellcheck = false; nameInputs.push(ni);
+    const commit = () => { const v = ni.value.trim().slice(0, 12); if (v && v !== ch().name) { ch().name = v; send(P + 'name', v); syncAll(); } else ni.value = ch().name; };
+    ni.onchange = commit; ni.onkeydown = e => { if (e.key === 'Enter') ni.blur(); if (e.key === 'Escape') { ni.value = ch().name; ni.blur(); } };
+    reg(() => { if (document.activeElement !== ni) ni.value = ch().name; });
+    r.appendChild(ni);
+    // Farbe
+    const sw = el('div', 'swatches');
+    for (const c in THEMES) {
+      const b = el('button'); b.style.background = THEMES[c].sw; b.style.color = THEMES[c].sw; b.title = COLOR_NAMES[c];
+      b.onclick = () => { ch().color = c; send(P + 'color', c); syncAll(); };
+      reg(() => b.classList.toggle('on', ch().color === c)); sw.appendChild(b);
+    }
+    r.appendChild(sw);
+    // Quelle und Eingang
+    const ss = el('select', 'ssrc'), si = el('select', 'sin');
+    ss.onchange = () => { ch().src.dev = ss.value; send(P + 'src.dev', ss.value); syncAll(); };
+    si.onchange = () => { ch().src.in = +si.value; send(P + 'src.in', +si.value); syncAll(); };
+    const st = el('span', 'sstat');
+    reg(() => {
+      const inf = INFO(), main = inf.main || {name:'UMC404HD', inputs:4}, devs = inf.devices || [];
+      const opts = [['', `${main.name} (Interface)`, main.inputs]].concat(devs.map(d => [d.name, `USB: ${d.name}`, d.inputs]));
+      const cur = ch().src.dev;
+      if (cur && !opts.some(o => o[0] === cur)) opts.push([cur, `${cur} (nicht gefunden)`, Math.max(ch().src.in, 2)]);
+      const key = JSON.stringify(opts);
+      if (ss.dataset.key !== key) { ss.innerHTML = ''; for (const [v, lab] of opts) { const o = el('option', '', ''); o.value = v; o.textContent = lab; ss.appendChild(o); } ss.dataset.key = key; }
+      if (document.activeElement !== ss) ss.value = cur;
+      const nIn = Math.max((opts.find(o => o[0] === cur) || opts[0])[2] || 1, ch().src.in);
+      if (si.options.length !== nIn) { si.innerHTML = ''; for (let k = 1; k <= nIn; k++) { const o = el('option'); o.value = k; o.textContent = (cur ? 'Kanal ' : 'Eingang ') + k; si.appendChild(o); } }
+      if (document.activeElement !== si) si.value = ch().src.in;
+      const sv = (inf.src_status || [])[i] || '–';
+      st.textContent = sv; st.className = 'sstat ' + (sv.startsWith('ok') ? 'ok' : 'bad');
+      accentVars(r, ch().color);
+    });
+    r.appendChild(ss); r.appendChild(si); r.appendChild(st);
+    box.appendChild(r);
+  }
+})();
+
 /* ---------- Fokus-Auswahl, Ansicht ---------- */
 (function(){
   const fs = document.getElementById('focusSeg');
   for (let i = 0; i < NCH; i++) { const b = el('button'); b.onclick = () => setFocus(i); fs.appendChild(b); }
-  reg(() => fs.querySelectorAll('button').forEach((b, i) => { b.textContent = state.ch[i].name; b.classList.toggle('on', i === focus); }));
+  reg(() => fs.querySelectorAll('button').forEach((b, i) => { accentVars(b, state.ch[i].color); b.textContent = state.ch[i].name; b.classList.toggle('on', i === focus); }));
+  const sp = document.getElementById('specPanel'), cardsBox = document.getElementById('cards');
+  reg(() => { accentVars(sp, CH().color); themeVars(cardsBox, CH().color); });
+  const sub = document.getElementById('subline');
+  reg(() => sub.textContent = state.ch.map(c => c.name).join(' · ') + ' → Pi → Lautsprecher / Kopfhörer');
   document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => {
     view = b.dataset.v; document.querySelectorAll('#viewSeg button').forEach(x => x.classList.toggle('on', x === b));
   });
@@ -551,7 +661,7 @@ const inRows = [];
     r.appendChild(trim);
     r.appendChild(toggle('tog', 'TX-MUTE', () => ch().txmute, v => { ch().txmute = v; send(P + 'txmute', v); },
       'Kanal beim Senden dieses Funkgeräts stummschalten'));
-    const nm = r.querySelector('.iname'); reg(() => nm.textContent = ch().name);
+    const nm = r.querySelector('.iname'); reg(() => { nm.textContent = ch().name; accentVars(r, ch().color); });
     box.appendChild(r);
     inRows.push({fill:r.querySelector('.hmask'), val:r.querySelector('.ival')});
   }
@@ -715,6 +825,7 @@ const XF = x => (x - PL) / (W - PL - PR) * FMAX;
 
 function draw(){
   const ch = CH(), R = response(focus), dp = dPre[focus], dq = dPost[focus];
+  const T = Object.assign({}, THEMES.petrol, {acc:TC(focus).acc, acc2:TC(focus).acc2, rgb:TC(focus).rgb, eq:TC(focus).eq, pre:TC(focus).pre});
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   ctx.font = '10px "JetBrains Mono",monospace';
   for (let f = 0; f <= FMAX; f += 250) {
@@ -825,7 +936,7 @@ cv.addEventListener('wheel', e => {
 function drawMini(c){
   const cvm = strips[c].mini, w = cvm.clientWidth, h = cvm.clientHeight; if (!w) return;
   if (cvm.width !== Math.round(w*dpr)) { cvm.width = Math.round(w*dpr); cvm.height = Math.round(h*dpr); }
-  const g = cvm.getContext('2d'), ch = state.ch[c], d = dPost[c];
+  const g = cvm.getContext('2d'), ch = state.ch[c], d = dPost[c], T = TC(c);
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const xm = f => f / FMAX * w, ymn = v => 4 + (0 - Math.max(-100, Math.min(0, v))) / 100 * (h - 6);
   g.beginPath(); g.moveTo(0, h);

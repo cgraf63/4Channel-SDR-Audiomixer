@@ -110,8 +110,9 @@ async def ws_read(reader):
 
 
 class App:
-    def __init__(self, mixer, store, webroot, info):
+    def __init__(self, mixer, store, webroot, info, rescan=None):
         self.mixer = mixer
+        self.rescan = rescan
         self.store = store
         self.webroot = os.path.abspath(webroot)
         self.info = info
@@ -177,6 +178,10 @@ class App:
                     await client.send({"type": "set", "path": path, "value": v})
             else:
                 await self.broadcast({"type": "set", "path": path, "value": v}, skip=client)
+        elif t == "rescan":
+            # Geräte neu suchen (z. B. USB-Funkgerät eingesteckt); die neue Liste kommt mit dem nächsten state
+            if self.rescan:
+                self.rescan()
         elif t == "tx":
             try:
                 await self.set_tx(int(msg.get("ch", -1)), bool(msg.get("on")))
@@ -290,11 +295,15 @@ class App:
 
     async def ticker(self, hz=20):
         k = 0
+        rev = None
         while True:
             await asyncio.sleep(1 / hz)
             m = self.mixer.read_meters()
             if not self.clients:
                 continue
+            if self.info.get("rev") != rev:   # Geräte geöffnet/getrennt: Liste und Status an alle
+                rev = self.info.get("rev")
+                await self.broadcast(self.state_msg())
             m["mode"] = self.info.get("mode")
             m["device"] = self.info.get("device")
             await self.broadcast(m)
