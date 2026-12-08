@@ -15,6 +15,7 @@ QMX+    Kopfhörer                   ──Trenntrafo──> UMC404HD IN 4 ─�
 ```
 
 - Der Mixer hört nur zu. Er hat keine Verbindung zu PTT oder CAT der Funkgeräte.
+- Das Mikrofon bleibt bewusst getrennt: Der MIC-VOICE-PROCESSOR läuft auf einem eigenen Pi und speist nur den Haupttransceiver. Die anderen Funkgeräte haben eigene Mikrofone. Empfang und Senden beeinflussen sich so nicht, auch nicht durch HF-Einstreuung oder Masseschleifen.
 - Die USB-Anschlüsse von FTDX10 und QMX+ bleiben frei für den PC (WSJT-X).
 - Pro Eingang ein 1:1-Trenntrafo (NF-Übertrager 600 Ω : 600 Ω) gegen Brummschleifen. Sekundärseite symmetrisch auf Spitze/Ring der 6,3-mm-Klinke.
 
@@ -194,7 +195,6 @@ python3 -m tests.test_mixer                     # Offline-Tests
 - [ ] Prüfen: Bluetooth-Empfang (FTX-1 mit BU-6, Xiegu X6100) als weitere Quelle
 - [ ] Test auf dem Pi mit UMC404HD und den vier Funkgeräten, Feinabstimmung der Voreinstellungen
 - [ ] Stummschalten beim Senden: Shack-Server meldet den Sendezustand per CAT an `/api/tx`
-- [ ] Sende-Weiche für das Mikrofon über den Voice-Prozessor
 - [ ] Mitschnitt
 
 ## Lizenz
