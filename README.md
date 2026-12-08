@@ -66,7 +66,7 @@ Ein USB-Funkgerät hat seinen eigenen Takt (einige 10 ppm Abweichung zum UMC404H
 | Notch | einstellbare Kerbe 100–3900 Hz, Güte 1–40. Doppelklick auf einen Pfeifton im Spektrum setzt sie |
 | AGC | Spitzenwert-Detektor nach dem Filter, Zielpegel, maximale Verstärkung, Schwelle (darunter bleibt die Verstärkung stehen, damit Rauschen in Pausen nicht hochgezogen wird), FAST 150 ms / 30 dB/s oder SLOW 800 ms / 8 dB/s |
 | Trim | ±20 dB Eingangsabgleich |
-| TX-MUTE | Kanal beim Senden dieses Funkgeräts stummschalten (Anschluss an den Shack-Server folgt, siehe unten) |
+| TX-MUTE | Stummschalten beim Senden: **AUS**, **EIGEN** (wenn dieses Funkgerät sendet) oder **ALLE** (sobald irgendein Funkgerät sendet, Standard). Den Sendezustand meldet der Shack-Server, siehe unten |
 | Anzeigen | Eingangspegel, Pegel nach Fader, AGC-Verstärkung, Mini-Spektrum, grosses Spektrum vor und nach dem Filter mit Filterkurve |
 
 Master: getrennte Pegel für Lautsprecher (Ausgänge 1/2) und Kopfhörer (3/4), jeweils ein/aus, MONO, MUTE ALL, Limiter bei −1 dBFS mit 1 Block Vorschau.
@@ -95,15 +95,28 @@ Client → Server
 - `{type:"set", path:"ch.0.vol", value:-6}`. Pfade: `master.spk|phones|spk_on|phones_on|mono|mute`, `ch.N.trim|vol|pan|mute|solo|txmute|name|mode|color`, `ch.N.src.dev|in` (dev leer = Interface), `ch.N.bp.on|lo|hi`, `ch.N.notch.on|f|q`, `ch.N.agc.on|target|maxgain|thr|speed` (N = 0…3)
 - `{type:"tx", ch:0, on:true}`
 
-### HTTP-Schnittstelle für den Shack-Server
+### Stummschalten beim Senden (Shack-Server)
+
+Der SHACK-SERVER liest per CAT, welches Funkgerät gerade sendet. Er liest bei allen eingerichteten Geräten, nicht nur beim aktiven, und meldet das dem Mixer. Einrichtung im Shack-Server unter **Settings → Audio mixer**:
+
+1. **Report the transmit state to the audio mixer** ankreuzen
+2. Adresse `audiomix.local` (oder die IP des Mixers), Port 8080, **Test**
+3. Bei jedem Transceiver den Mixer-Kanal wählen, **Save**
+
+Nur der Shack-Server muss den Mixer kennen, der Mixer wartet nur auf Meldungen. Welche Kanäle stumm werden, legt TX-MUTE pro Kanal fest (Feld EINGÄNGE). In der Praxis ist **ALLE** meist richtig, denn das eigene Funkgerät schaltet seinen Empfänger beim Senden meist selbst stumm, die anderen Empfänger im Shack hören das starke eigene Signal aber laut.
+
+Der Shack-Server fragt den Sendezustand etwa fünfmal pro Sekunde ab. Die ersten 0,2–0,4 s einer Sendung können noch hörbar sein. Er wiederholt die Meldung alle 2 s. Bleibt sie 10 s aus (Shack-Server aus, Netz weg), hebt der Mixer die Stummschaltung selbst auf.
+
+### HTTP-Schnittstelle
 
 ```
-GET /api/state              aktueller Zustand (JSON)
-GET /api/tx?ch=1&on=1       Funkgerät 1 sendet   (ch = 1..4)
-GET /api/tx?ch=1&on=0       Funkgerät 1 empfängt
+GET /api/state                aktueller Zustand (JSON)
+GET /api/tx?all=0,1,0,0       Sendezustand aller vier Funkgeräte (so meldet der Shack-Server)
+GET /api/tx?ch=1&on=1         Funkgerät 1 sendet   (ch = 1..4)
+GET /api/tx?ch=1&on=0         Funkgerät 1 empfängt
 ```
 
-Kanäle mit TX-MUTE werden beim Senden stumm (mit Rampe, ohne Klick). Damit lässt sich die Stummschaltung beim Senden anbinden, sobald der Shack-Server den Sendezustand per CAT meldet, z. B. `curl -s "http://audiomix.local:8080/api/tx?ch=1&on=1"`. Zum Testen lässt sich TX in der Oberfläche am Kanalzug anklicken.
+Ein gemeldetes Senden gilt 10 s und muss vorher erneut gemeldet werden. Zum Testen: `curl -s "http://audiomix.local:8080/api/tx?ch=1&on=1"` oder TX am Kanalzug anklicken.
 
 ## Backend (`backend/`)
 
@@ -116,7 +129,7 @@ Das Backend ist ein einziges Python-Programm. Die Audio-Kette rechnet mit numpy/
 | `audiomix/__main__.py` | Start, Haupt-Interface und USB-Quellen, Zuordnung der Ein- und Ausgänge |
 | `audiomix/usbsrc.py` | Puffer mit Taktausgleich für USB-Quellen |
 | `audiomix/simsource.py` | Testsignale: SSB, CW (Morse mit QSB), FT8-ähnliche 8-FSK, SSB mit Träger |
-| `tests/test_mixer.py` | Offline-Tests: Limiter, Pan, Bandpass, Notch, AGC, Mute/Solo/TX, Ausgänge, Eingabeprüfung, Taktausgleich ±150 ppm, Geräteverwaltung mit nachgebautem Interface |
+| `tests/test_mixer.py` | Offline-Tests: Limiter, Pan, Bandpass, Notch, AGC, Mute/Solo/TX (inkl. Ablauf und HTTP-Schnittstelle), Ausgänge, Eingabeprüfung, Taktausgleich ±150 ppm, Geräteverwaltung mit nachgebautem Interface |
 
 Blockgrösse `auto`: 256 Samples auf Pi 4/5 (5,3 ms), 512 auf Zero 2 W/Pi 3. Beim Empfang stören einige Millisekunden Latenz nicht, dafür gibt es viel Reserve gegen Aussetzer.
 
@@ -194,7 +207,8 @@ python3 -m tests.test_mixer                     # Offline-Tests
 - [ ] Klären: fester Pegel an ACC1 des RGO One, passende Buchse am FTX-1
 - [ ] Prüfen: Bluetooth-Empfang (FTX-1 mit BU-6, Xiegu X6100) als weitere Quelle
 - [ ] Test auf dem Pi mit UMC404HD und den vier Funkgeräten, Feinabstimmung der Voreinstellungen
-- [ ] Stummschalten beim Senden: Shack-Server meldet den Sendezustand per CAT an `/api/tx`
+- [x] Stummschalten beim Senden: TX-MUTE aus/eigen/alle, Herzschlag, Meldung vom Shack-Server (Branch `audio-mixer-bridge` im SHACK-SERVER)
+- [ ] Stummschalten beim Senden mit den echten Funkgeräten testen
 - [ ] Mitschnitt
 
 ## Lizenz
