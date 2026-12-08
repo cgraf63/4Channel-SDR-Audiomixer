@@ -16,7 +16,7 @@ reachable at http://10.42.0.1:8080/ (portable operation without Wi-Fi).
   - Wi-Fi from the Raspberry Pi Imager -> is used, no hotspot
   - wrong password                    -> the hotspot comes back with a hint
   - saved Wi-Fi not reachable (router still starting after a power cut)
-                                      -> waits 10 minutes before the hotspot
+                                      -> waits 3 minutes before the hotspot
                                          opens, and keeps retrying the saved
                                          Wi-Fi while nobody uses the page
 
