@@ -81,6 +81,16 @@ Alle Verstärkungen werden pro Block berechnet und innerhalb des Blocks interpol
 - Ohne Backend läuft die Seite im **DEMO**-Modus mit simulierten Signalen.
 - Läuft auf Handy und Tablet, die Fader lassen sich mit dem Finger ziehen.
 
+### System, Update und Ausschalten
+
+Das Feld **SYSTEM** unten auf der Seite zeigt:
+- **CPU, RAM und Temperatur** des Pi, alle 2 Sekunden aktualisiert
+- **Stromversorgung**: Meldet der Pi Unterspannung, ist das Netzteil zu schwach. Das ist die häufigste Ursache für xruns. Das UMC404HD zieht seinen Strom über USB vom Pi, also ein kräftiges Netzteil verwenden (Pi 4: offizielles 5,1 V / 3 A).
+- **Software-Update** wie beim SHACK-SERVER: *Prüfen* holt die Liste neuer Änderungen von GitHub, *Jetzt aktualisieren* spielt sie ein, prüft die neue Version mit den Tests und startet den Dienst neu. Schlagen die Tests fehl, bleibt die alte Version. Die Seite lädt danach von selbst neu. Protokoll: `/var/lib/audiomix/update.log`.
+- **Neustart und Ausschalten**, jeweils mit zweitem Tippen zur Bestätigung. Vor dem Ausstecken immer ausschalten, das schont die SD-Karte.
+
+Dafür ist `/opt/audiomix` eine Git-Kopie dieses Repos. Eine sudo-Regel (`deploy/sudoers-audiomix`) erlaubt dem Dienst genau drei Befehle: `systemctl reboot`, `systemctl poweroff` und das Starten von `audiomix-update.service`.
+
 ### WebSocket-Protokoll (`/ws`, JSON)
 
 Server → Client
@@ -88,10 +98,13 @@ Server → Client
 - `{type:"set", path, value}`: Änderung durch einen anderen Client
 - `{type:"meters", in:[4], out:[4], agc:[4], L, R, limit, tx:[4], xruns}`: Pegel in dBFS, 20 Hz
 - `{type:"spectrum", pre:[4][256], post:[4][256]}`: ganze dB, Bins linear von 0 bis 4000 Hz, 10 Hz
+- `{type:"sys", cpu, mem_used, mem_total, temp, power, uptime}`: alle 2 s
+- `{type:"update", available, behind, commits, running, lastRun, log, version}` und `{type:"notice", ok, message}`
 
 Client → Server
 - `{type:"hello"}`
 - `{type:"rescan"}`: Audiogeräte neu suchen
+- `{type:"update_check"}`, `{type:"update_run"}`, `{type:"power", action:"reboot"|"poweroff"}`
 - `{type:"set", path:"ch.0.vol", value:-6}`. Pfade: `master.spk|phones|spk_on|phones_on|mono|mute`, `ch.N.trim|vol|pan|mute|solo|txmute|name|mode|color`, `ch.N.src.dev|in` (dev leer = Interface), `ch.N.bp.on|lo|hi`, `ch.N.notch.on|f|q`, `ch.N.agc.on|target|maxgain|thr|speed` (N = 0…3)
 - `{type:"tx", ch:0, on:true}`
 
@@ -128,6 +141,7 @@ Das Backend ist ein einziges Python-Programm. Die Audio-Kette rechnet mit numpy/
 | `audiomix/server.py` | HTTP, WebSocket, `/api/…`, Speichern des Zustands |
 | `audiomix/__main__.py` | Start, Haupt-Interface und USB-Quellen, Zuordnung der Ein- und Ausgänge |
 | `audiomix/usbsrc.py` | Puffer mit Taktausgleich für USB-Quellen |
+| `audiomix/system.py` | CPU, RAM, Temperatur, Unterspannung, Software-Update, Neustart/Ausschalten |
 | `audiomix/simsource.py` | Testsignale: SSB, CW (Morse mit QSB), FT8-ähnliche 8-FSK, SSB mit Träger |
 | `tests/test_mixer.py` | Offline-Tests: Limiter, Pan, Bandpass, Notch, AGC, Mute/Solo/TX (inkl. Ablauf und HTTP-Schnittstelle), Ausgänge, Eingabeprüfung, Taktausgleich ±150 ppm, Geräteverwaltung mit nachgebautem Interface |
 
@@ -135,7 +149,7 @@ Blockgrösse `auto`: 256 Samples auf Pi 4/5 (5,3 ms), 512 auf Zero 2 W/Pi 3. Bei
 
 ## Fertiges Image (empfohlen)
 
-Unter **Releases** liegt das Image `audiomix-<version>-arm64.img.xz` auf Basis von Raspberry Pi OS Lite (64 Bit).
+Das Image `audiomix-<version>-arm64.img.xz` basiert auf Raspberry Pi OS Lite (64 Bit). Es wird im separaten Repo [4Channel-SDR-Audiomixer--image](https://github.com/cgraf63/4Channel-SDR-Audiomixer--image) gebaut und liegt dort unter **Releases**. Beim Bau klont es dieses Repo nach `/opt/audiomix` und installiert über `deploy/install.sh --image`. Spätere Updates kommen deshalb direkt über **SYSTEM → Software-Update** in der Oberfläche. Ein neues Image braucht es nur für Änderungen am System selbst (WLAN-Einrichtung, Basis-OS).
 
 ### Erster Start
 
@@ -163,18 +177,6 @@ password=MeinGeheimnis123
 
 Beim nächsten Start legt der Pi den Benutzer an (mit sudo), schaltet SSH ein und löscht die Datei. Danach: `ssh admin@audiomix.local`.
 
-### Image bauen
-
-GitHub: **Actions → Image bauen → Run workflow**, die Version ist optional. Ein Tag `v0.1.0` löst den Bau ebenfalls aus. Der Workflow nutzt arm64-Runner (`ubuntu-24.04-arm`), die für öffentliche Repos kostenlos sind.
-
-Lokal unter Linux (root; auf x86 zusätzlich `qemu-user-static`):
-
-```bash
-sudo ./image/build.sh --version 0.1.0
-```
-
-Das Image-System ist vom MIC-VOICE-PROCESSOR übernommen (und dieser vom SHACK-SERVER).
-
 ### Installation auf einem bestehenden Pi
 
 ```bash
@@ -182,6 +184,8 @@ git clone https://github.com/cgraf63/4Channel-SDR-Audiomixer.git
 cd 4Channel-SDR-Audiomixer
 sudo ./deploy/install.sh
 ```
+
+Das Skript installiert die Pakete, legt den Benutzer `audiomix` an, legt in `/opt/audiomix` eine Git-Kopie an (für das Update aus der Oberfläche), richtet Dienste und sudo-Regel ein und startet den Dienst.
 
 - Einstellungen: `/etc/default/audiomix` (Haupt-Interface, Ausgänge, Blockgrösse, Port), danach `sudo systemctl restart audiomix`
 - Audiogeräte anzeigen: `cd /opt/audiomix/backend && sudo -u audiomix ../venv/bin/python -m audiomix --list-devices`
@@ -202,12 +206,13 @@ python3 -m tests.test_mixer                     # Offline-Tests
 - [x] Mixer-Kette: Bandpass, Notch, AGC, Fader, Pan, Mute/Solo, Limiter, zwei Ausgangspaare
 - [x] Weboberfläche mit Spektren und vier Farbschemata, Demo-Modus
 - [x] Server mit WebSocket und HTTP-Schnittstelle für den Sendezustand
-- [x] systemd-Dienst, Installationsskript, Image mit WLAN-Einrichtung per Hotspot
+- [x] systemd-Dienst, Installationsskript, Image mit WLAN-Einrichtung per Hotspot (separates Repo)
+- [x] Systemanzeige (CPU, RAM, Temperatur, Unterspannung), Software-Update, Neustart/Ausschalten
 - [x] Setup: Name, Farbe und Quelle pro Kanal, USB-Funkgeräte mit Taktausgleich
 - [ ] Klären: fester Pegel an ACC1 des RGO One, passende Buchse am FTX-1
 - [ ] Prüfen: Bluetooth-Empfang (FTX-1 mit BU-6, Xiegu X6100) als weitere Quelle
 - [ ] Test auf dem Pi mit UMC404HD und den vier Funkgeräten, Feinabstimmung der Voreinstellungen
-- [x] Stummschalten beim Senden: TX-MUTE aus/eigen/alle, Herzschlag, Meldung vom Shack-Server (Branch `audio-mixer-bridge` im SHACK-SERVER)
+- [x] Stummschalten beim Senden: TX-MUTE aus/eigen/alle, Herzschlag, Meldung vom Shack-Server (im SHACK-SERVER integriert)
 - [ ] Stummschalten beim Senden mit den echten Funkgeräten testen
 - [ ] Mitschnitt
 

@@ -323,6 +323,51 @@ def test_audio_manager_sources():
     assert not usb.active and not main.active
 
 
+def test_system_info_and_update_check():
+    """Systemwerte aus /proc und Update-Prüfung gegen ein lokales 'GitHub'."""
+    import os
+    import subprocess
+    import tempfile
+    from audiomix import system
+
+    si = system.SysInfo()
+    si.read()
+    r = si.read()
+    assert r["type"] == "sys" and r["mem_total"] and 0 < r["mem_used"] <= r["mem_total"] and r["uptime"] > 0
+    assert r["cpu"] is None or 0 <= r["cpu"] <= 100
+
+    tmp = tempfile.mkdtemp()
+    origin, clone, helper = os.path.join(tmp, "origin"), os.path.join(tmp, "app"), os.path.join(tmp, "helper")
+
+    def git(*a, cwd=None):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd, check=True,
+                       capture_output=True)
+    git("init", "-q", "-b", "main", origin)
+    for i in range(1, 4):
+        with open(os.path.join(origin, "f.txt"), "w") as f:
+            f.write(str(i))
+        git("add", ".", cwd=origin)
+        git("commit", "-q", "-m", f"Änderung {i}", cwd=origin)
+        if i == 1:
+            git("clone", "-q", origin, clone)
+    old = (system.ROOT, system.UPDATE_HELPER, system.UPDATE_STATE)
+    system.ROOT, system.UPDATE_HELPER, system.UPDATE_STATE = clone, helper, os.path.join(tmp, "st.json")
+    try:
+        u = system.Updater()
+        assert u.available() == (False, "Update-Helfer fehlt (mit deploy/install.sh installieren)")
+        open(helper, "w").close()
+        assert u.available()[0]
+        u.check()
+        st = u.status()
+        assert st["behind"] == 2 and [c["subject"] for c in st["commits"]] == ["Änderung 3", "Änderung 2"], st
+        assert st["version"]["commit"]["subject"] == "Änderung 1" and not st["running"]
+        system.ROOT = tmp                                  # keine Git-Kopie
+        assert not system.Updater().available()[0]
+    finally:
+        system.ROOT, system.UPDATE_HELPER, system.UPDATE_STATE = old
+    assert system.power("rm -rf") == (False, "unbekannte Aktion")
+
+
 def test_sim_and_speed():
     m, sim = Mixer(), ShackSim()
     blocks = int(10 * FS / N)

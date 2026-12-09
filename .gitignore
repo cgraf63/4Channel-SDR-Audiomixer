@@ -1,4 +1,3 @@
-__pycache__/
 *.pyc
-image/out/
-image/work/
+__pycache__/
+venv/

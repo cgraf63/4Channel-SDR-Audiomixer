@@ -182,6 +182,37 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 input[type=range].pan::-webkit-slider-runnable-track{background:var(--track)}
 input[type=range].pan::-moz-range-progress{background:var(--track)}
 
+.system{grid-column:1/-1}
+.sysgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.3fr) minmax(220px,.8fr);gap:22px;align-items:start}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:rgba(0,0,0,.18)}
+.stat label,.upd label,.pwr label{display:block;font-family:var(--disp);font-size:10px;letter-spacing:.16em;color:var(--mute)}
+.stat b{display:block;font-family:var(--disp);font-weight:700;font-size:22px;color:var(--lime);margin:6px 0 8px}
+.stat b.warn{color:var(--amber)} .stat b.bad{color:var(--red)}
+.sbar{height:5px;border-radius:3px;background:var(--track);overflow:hidden}
+.sbar i{display:block;height:100%;width:0;background:var(--lime);transition:width .6s}
+.sbar i.warn{background:var(--amber)} .sbar i.bad{background:var(--red)}
+.ssub{display:block;font-size:11px;color:var(--mute);margin-top:4px}
+.updhead{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.updhead span{font-family:var(--disp);font-size:12px;font-weight:700;color:var(--lime);text-align:right}
+.updhead span.warn{color:var(--amber)} .updhead span.bad{color:var(--red)}
+.commits{list-style:none;margin:10px 0 0;padding:0;max-height:132px;overflow:auto;font-size:12px}
+.commits li{display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.commits li code{color:var(--lime);font-family:var(--mono)} .commits li span{color:var(--text);flex:1}
+.commits li em{color:var(--mute);font-style:normal;white-space:nowrap}
+.btnrow{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.btnrow.col{flex-direction:column}
+.btn.prim{background:var(--lime);border-color:var(--lime);color:var(--ink)}
+.btn.danger{border-color:var(--line2);color:var(--mute)} .btn.danger:hover{border-color:var(--red);color:var(--red)}
+.btn.armed,.btn.armed:hover{background:var(--red);border-color:var(--red);color:#1a0303}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.ulog{margin:10px 0 0;max-height:140px;overflow:auto;font-size:11px;line-height:1.45;color:var(--mute);background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:8px;padding:8px 10px;white-space:pre-wrap}
+.pwr .note{margin-top:10px;font-size:11.5px;color:var(--mute)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;transition:all .3s;
+  background:var(--panel2);border:1px solid var(--lime);color:var(--text);padding:12px 18px;border-radius:10px;font-size:13px;z-index:10;max-width:90vw}
+#toast.show{opacity:1;transform:translateX(-50%)} #toast.bad{border-color:var(--red)}
+@media (max-width:1200px){ .sysgrid{grid-template-columns:1fr 1fr} .pwr{grid-column:1/-1} .btnrow.col{flex-direction:row} }
+@media (max-width:900px){ .sysgrid{grid-template-columns:1fr} .stat b{font-size:17px;white-space:nowrap} }
 @media (max-width:1300px){
   .mixer{grid-template-columns:repeat(2,minmax(0,1fr))}
   .master{grid-column:1/-1}
@@ -261,6 +292,30 @@ input[type=range].pan::-moz-range-progress{background:var(--track)}
   </section>
 
   <div class="cards" id="cards"></div>
+
+  <section class="panel system" id="system">
+    <div class="ptitle"><h2>SYSTEM</h2><span class="sub" id="sysVer">–</span></div>
+    <div class="sysgrid">
+      <div class="stats">
+        <div class="stat"><label>CPU</label><b id="sCpu">–</b><div class="sbar"><i id="sCpuBar"></i></div></div>
+        <div class="stat"><label>RAM</label><b id="sRam">–</b><div class="sbar"><i id="sRamBar"></i></div></div>
+        <div class="stat"><label>TEMPERATUR</label><b id="sTemp">–</b><div class="sbar"><i id="sTempBar"></i></div></div>
+        <div class="stat"><label>STROMVERSORGUNG</label><b id="sPow">–</b><span class="ssub" id="sPowSub"></span></div>
+      </div>
+      <div class="upd">
+        <div class="updhead"><label>SOFTWARE-UPDATE</label><span id="uState">–</span></div>
+        <ul class="commits" id="uList"></ul>
+        <div class="btnrow"><button class="btn" id="uCheck">PRÜFEN</button><button class="btn prim" id="uRun" disabled>JETZT AKTUALISIEREN</button></div>
+        <pre class="ulog" id="uLog" hidden></pre>
+      </div>
+      <div class="pwr">
+        <label>RASPBERRY PI</label><span class="ssub" id="sUp">Laufzeit –</span>
+        <div class="btnrow col"><button class="btn" id="pReboot">NEUSTART</button><button class="btn danger" id="pOff">AUSSCHALTEN</button></div>
+        <div class="note">Vor dem Ausstecken immer ausschalten – sonst kann die SD-Karte Schaden nehmen.</div>
+      </div>
+    </div>
+  </section>
+  <div id="toast"></div>
 </main>
 
 <script>
@@ -379,7 +434,14 @@ function applyPath(path, value){
 function onMsg(m){
   if (m.type === 'state') {
     state = mergeState(m.state);
-    if (m.info) info = m.info;
+    if (m.info) {
+      info = m.info;
+      // nach einem Software-Update: neue Version -> Seite neu laden
+      const h = info.version && info.version.commit && info.version.commit.hash;
+      if (h && knownCommit && h !== knownCommit) { location.reload(); return; }
+      if (h) knownCommit = h;
+      renderVersion();
+    }
     if (Array.isArray(m.tx)) tx = m.tx;
     syncAll(); setStatus();
   }
@@ -392,6 +454,9 @@ function onMsg(m){
     updateSub();
   }
   else if (m.type === 'spectrum') liveSpec = m;
+  else if (m.type === 'sys') { sysMsg = m; renderSys(m); }
+  else if (m.type === 'update') renderUpdate(m);
+  else if (m.type === 'notice') toast(m.message, m.ok);
 }
 function updateSub(){
   const el = document.getElementById('procSub');
@@ -995,6 +1060,88 @@ function loop(now){
   updateMeters(dt);
   requestAnimationFrame(loop);
 }
+
+/* ---------- SYSTEM: Werte, Update, Power ---------- */
+let sysMsg = null, updMsg = null, knownCommit = null;
+const $ = id => document.getElementById(id);
+function toast(text, ok = true){
+  const t = $('toast'); t.textContent = text; t.className = 'show' + (ok ? '' : ' bad');
+  clearTimeout(toast.tm); toast.tm = setTimeout(() => t.className = '', 6000);
+}
+function fmtUp(sec){
+  if (sec == null) return '–';
+  const d = Math.floor(sec/86400), h = Math.floor(sec%86400/3600), m = Math.floor(sec%3600/60);
+  return (d ? d + ' d ' : '') + (d || h ? h + ' h ' : '') + m + ' min';
+}
+function bar(el, pct, cls){ el.style.width = Math.max(0, Math.min(100, pct)) + '%'; el.className = cls || ''; }
+function renderSys(m){
+  const cpu = m.cpu, ram = m.mem_used, tot = m.mem_total, t = m.temp;
+  $('sCpu').textContent = cpu == null ? '–' : cpu.toFixed(0) + ' %';
+  $('sCpu').className = cpu > 85 ? 'bad' : cpu > 65 ? 'warn' : '';
+  bar($('sCpuBar'), cpu || 0, cpu > 85 ? 'bad' : cpu > 65 ? 'warn' : '');
+  $('sRam').textContent = ram == null ? '–' : `${ram} / ${tot} MB`;
+  const rp = tot ? ram / tot * 100 : 0;
+  $('sRam').className = rp > 90 ? 'bad' : rp > 75 ? 'warn' : '';
+  bar($('sRamBar'), rp, rp > 90 ? 'bad' : rp > 75 ? 'warn' : '');
+  $('sTemp').textContent = t == null ? '–' : t.toFixed(1) + ' °C';
+  const tc = t >= 80 ? 'bad' : t >= 70 ? 'warn' : '';
+  $('sTemp').className = tc; bar($('sTempBar'), t ? (t - 30) / 55 * 100 : 0, tc);
+  const p = m.power, pw = $('sPow'), ps = $('sPowSub');
+  if (!p) { pw.textContent = '–'; pw.className = ''; ps.textContent = live ? 'keine Angabe' : 'nur auf dem Pi'; }
+  else if (p.undervolt) { pw.textContent = 'UNTERSPANNUNG'; pw.className = 'bad'; ps.textContent = 'Netzteil zu schwach – Aussetzer möglich'; }
+  else if (p.throttled) { pw.textContent = 'GEDROSSELT'; pw.className = 'warn'; ps.textContent = 'CPU taktet herunter'; }
+  else if (p.undervolt_seen) { pw.textContent = 'OK'; pw.className = 'warn'; ps.textContent = 'seit dem Start kurz Unterspannung'; }
+  else { pw.textContent = 'OK'; pw.className = ''; ps.textContent = 'keine Unterspannung'; }
+  $('sUp').textContent = 'Laufzeit ' + fmtUp(m.uptime);
+}
+function renderVersion(){
+  const v = info && info.version, c = v && v.commit;
+  $('sysVer').textContent = !live ? 'Demo im Browser' :
+    [v && v.image ? 'Image ' + v.image : '', c ? `${c.hash} vom ${c.date}` : ''].filter(Boolean).join(' · ') || '–';
+}
+function renderUpdate(m){
+  updMsg = m;
+  const st = $('uState'), list = $('uList'), run = $('uRun'), chk = $('uCheck'), lg = $('uLog');
+  list.innerHTML = '';
+  if (!live) { st.textContent = 'nur auf dem Pi'; st.className = ''; run.disabled = chk.disabled = true; lg.hidden = true; return; }
+  if (!m.available) { st.textContent = 'nicht verfügbar'; st.className = 'warn'; run.disabled = chk.disabled = true;
+    const li = document.createElement('li'); li.innerHTML = '<span></span>'; li.firstChild.textContent = m.reason; list.appendChild(li); lg.hidden = true; return; }
+  chk.disabled = m.running; run.disabled = m.running || !m.behind;
+  if (m.running) { st.textContent = 'Update läuft …'; st.className = 'warn'; }
+  else if (m.checkError) { st.textContent = 'Prüfen fehlgeschlagen'; st.className = 'bad'; }
+  else if (m.lastCheck == null) { st.textContent = 'noch nicht geprüft'; st.className = ''; }
+  else if (m.behind) { st.textContent = `${m.behind} ${m.behind === 1 ? 'Änderung' : 'Änderungen'} verfügbar`; st.className = 'warn'; }
+  else { st.textContent = 'aktuell'; st.className = ''; }
+  const rows = m.checkError ? [{hash:'', date:'', subject:m.checkError}] : (m.commits || []);
+  if (!m.running && m.lastRun && !m.behind) rows.unshift({hash:'', date:new Date(m.lastRun.at*1000).toLocaleString('de-CH'), subject:(m.lastRun.ok ? '✓ ' : '✗ ') + m.lastRun.message});
+  for (const c of rows) {
+    const li = document.createElement('li');
+    li.innerHTML = '<code></code><span></span><em></em>';
+    li.children[0].textContent = c.hash; li.children[1].textContent = c.subject; li.children[2].textContent = c.date;
+    list.appendChild(li);
+  }
+  lg.hidden = !(m.running || (m.lastRun && !m.lastRun.ok)) || !m.log;
+  lg.textContent = m.log || ''; lg.scrollTop = lg.scrollHeight;
+}
+$('uCheck').onclick = () => { $('uState').textContent = 'prüfe …'; $('uState').className = ''; sendRaw({type:'update_check'}); };
+$('uRun').onclick = () => { sendRaw({type:'update_run'}); $('uRun').disabled = true; };
+function arm(btn, label, armedLabel, action){
+  btn.onclick = () => {
+    if (!live) { toast('Nur auf dem Pi verfügbar', false); return; }
+    if (btn.classList.contains('armed')) { btn.classList.remove('armed'); btn.textContent = label; action(); return; }
+    btn.classList.add('armed'); btn.textContent = armedLabel;
+    setTimeout(() => { btn.classList.remove('armed'); btn.textContent = label; }, 4000);
+  };
+}
+arm($('pReboot'), 'NEUSTART', 'WIRKLICH NEU STARTEN?', () => sendRaw({type:'power', action:'reboot'}));
+arm($('pOff'), 'AUSSCHALTEN', 'WIRKLICH AUSSCHALTEN?', () => sendRaw({type:'power', action:'poweroff'}));
+/* Demo: Beispielwerte, solange keine Verbindung zum Pi besteht */
+setInterval(() => {
+  if (live) return;
+  const t = performance.now() / 1000;
+  renderSys({cpu: 22 + 6*Math.sin(t/3), mem_used: 412, mem_total: 3796, temp: 54 + 2*Math.sin(t/20), power: null, uptime: Math.floor(t) + 7380});
+  renderUpdate({}); renderVersion();
+}, 2000);
 
 setStatus(); connect(); resize(); requestAnimationFrame(loop);
 </script>

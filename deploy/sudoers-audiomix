@@ -1,0 +1,3 @@
+# SHACK AUDIO MIXER: Neustart, Ausschalten und Software-Update aus der
+# Weboberfläche. Nur genau diese drei Befehle, ohne Passwort.
+audiomix ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl start --no-block audiomix-update.service

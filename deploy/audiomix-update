@@ -1,0 +1,57 @@
+#!/bin/bash
+# ============================================================
+# SHACK AUDIO MIXER - Software-Update ("Jetzt aktualisieren")
+#
+# Läuft als root über audiomix-update.service, gestartet aus der
+# Weboberfläche (sudo-Regel in sudoers-audiomix). Holt origin/main
+# in die Git-Kopie /opt/audiomix, prüft die neue Version mit den
+# Tests und startet den Dienst neu. Schlagen die Tests fehl, bleibt
+# die alte Version. Protokoll: /var/lib/audiomix/update.log
+# ============================================================
+set -Eeuo pipefail
+
+APP="${AUDIOMIX_APP:-/opt/audiomix}"
+APP_USER="${AUDIOMIX_USER:-audiomix}"
+LOG="${AUDIOMIX_UPDATE_LOG:-/var/lib/audiomix/update.log}"
+DONE="Audio-Mixer ist aktualisiert"
+
+mkdir -p "$(dirname "$LOG")"
+if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -gt 262144 ]; then
+    mv -f "$LOG" "$LOG.old"
+fi
+exec >>"$LOG" 2>&1
+chown "$APP_USER" "$LOG" 2>/dev/null || true
+
+echo "=== Update $(date '+%Y-%m-%d %H:%M:%S') ==="
+fail() { echo "ERROR: $*"; exit 1; }
+trap 'fail "Zeile $LINENO: $BASH_COMMAND"' ERR
+as_app() { runuser -u "$APP_USER" -- "$@"; }
+
+[ -d "$APP/.git" ] || fail "$APP ist keine Git-Kopie"
+
+before="$(as_app git -C "$APP" rev-parse HEAD)"
+as_app git -C "$APP" fetch --quiet origin main || fail "git fetch fehlgeschlagen - Internet?"
+as_app git -C "$APP" reset --hard --quiet origin/main
+after="$(as_app git -C "$APP" rev-parse HEAD)"
+echo "Version: ${before:0:7} -> ${after:0:7}"
+
+rollback() {
+    echo "zurück auf ${before:0:7}"
+    as_app git -C "$APP" reset --hard --quiet "$before"
+}
+
+if ! "$APP/venv/bin/pip" install --quiet --disable-pip-version-check -r "$APP/backend/requirements.txt"; then
+    rollback
+    fail "pip install fehlgeschlagen - alte Version bleibt"
+fi
+
+if ! (cd "$APP/backend" && PYTHONDONTWRITEBYTECODE=1 "$APP/venv/bin/python" -m tests.test_mixer); then
+    rollback
+    fail "Tests der neuen Version fehlgeschlagen - alte Version bleibt"
+fi
+
+"$APP/deploy/install.sh" --system-files
+systemctl daemon-reload
+systemctl restart audiomix.service
+
+echo "$DONE"

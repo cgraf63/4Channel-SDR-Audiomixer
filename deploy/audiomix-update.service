@@ -1,0 +1,9 @@
+[Unit]
+Description=SHACK AUDIO MIXER Software-Update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/audiomix-update
+TimeoutStartSec=20min

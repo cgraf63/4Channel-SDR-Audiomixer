@@ -20,6 +20,7 @@ import struct
 import urllib.parse
 
 from .dsp import MODES, NCH, apply_set, sanitize_state
+from .system import SysInfo, Updater, power, version_info
 
 log = logging.getLogger("audiomix.server")
 WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -120,6 +121,9 @@ class App:
         self.info = info
         self.clients = set()
         self._save_task = None
+        self.sysinfo = SysInfo()
+        self.updater = Updater()
+        self.info["version"] = version_info()
         mixer.set_state(store.current)
 
     # -- Zustand -----------------------------------------------------------
@@ -156,6 +160,24 @@ class App:
         st = self.store
         if t == "hello":
             await client.send(self.state_msg())
+            await client.send(self.sysinfo.read())
+            await client.send(self.updater.status())
+        elif t == "update_status":
+            await client.send(self.updater.status())
+        elif t == "update_check":
+            await asyncio.to_thread(self.updater.check)
+            await self.broadcast(self.updater.status())
+        elif t == "update_run":
+            ok, message = await asyncio.to_thread(self.updater.run)
+            await self.broadcast({"type": "notice", "ok": ok, "message": message})
+            await self.broadcast(self.updater.status())
+        elif t == "power":
+            action = msg.get("action")
+            if action in ("reboot", "poweroff"):
+                await self.broadcast({"type": "notice", "ok": True,
+                                      "message": "Neustart ..." if action == "reboot" else "Ausschalten ..."})
+                ok, message = await asyncio.to_thread(power, action)
+                await self.broadcast({"type": "notice", "ok": ok, "message": message})
         elif t == "set":
             path = str(msg.get("path"))
             try:
@@ -315,6 +337,10 @@ class App:
             m = self.mixer.read_meters()
             if not self.clients:
                 continue
+            if k % (2 * hz) == 0:                # CPU, RAM, Temperatur alle 2 s
+                await self.broadcast(self.sysinfo.read())
+            if k % (10 * hz) == 0 and self.updater.status()["running"]:
+                await self.broadcast(self.updater.status())
             if self.info.get("rev") != rev:   # Geräte geöffnet/getrennt: Liste und Status an alle
                 rev = self.info.get("rev")
                 await self.broadcast(self.state_msg())
