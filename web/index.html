@@ -323,7 +323,7 @@ input[type=range].pan::-moz-range-progress{background:var(--track)}
    Server -> Client: {type:"state", state, info, tx, modes}  {type:"set", path, value}  {type:"tx", tx:[4]}
                      {type:"meters", in:[4], out:[4], agc:[4], L, R, limit, tx:[4], xruns}
                      {type:"spectrum", pre:[4][256], post:[4][256]}   (ganze dB, Bins linear 0..4000 Hz)
-   Client -> Server: {type:"hello"}  {type:"set", path:"ch.0.vol", value:-6}  {type:"set", path:"ch.1.mode", value:"cw"}
+   Client -> Server: {type:"hello"} (lite:true = nur state/set/tx, für Remote-Pulte)  {type:"set", path:"ch.0.vol", value:-6}  {type:"set", path:"ch.1.mode", value:"cw"}
                      {type:"tx", ch:0, on:true}
    Ohne Verbindung läuft eine Simulation (DEMO). */
 

@@ -192,6 +192,80 @@ def test_api_tx():
     asyncio.run(main())
 
 
+def test_lite_client():
+    """Schlanker Client (Remote-Pult): Zustand und Änderungen ja, Pegel/Spektren/Systemwerte nein."""
+    import asyncio
+    import base64
+    import json
+    import os
+    import struct
+    import tempfile
+    from audiomix.server import App, Store
+
+    async def connect(port):
+        r, w = await asyncio.open_connection("127.0.0.1", port)
+        key = base64.b64encode(os.urandom(16)).decode()
+        w.write(("GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                 f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        await w.drain()
+        await r.readuntil(b"\r\n\r\n")
+        return r, w
+
+    async def send(w, obj):
+        d = json.dumps(obj).encode()
+        mask = os.urandom(4)
+        hdr = bytes([0x81, 0x80 | len(d)]) if len(d) < 126 else bytes([0x81, 0x80 | 126]) + struct.pack("!H", len(d))
+        w.write(hdr + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(d)))
+        await w.drain()
+
+    async def recv_all(r, secs):
+        out = []
+        end = asyncio.get_running_loop().time() + secs
+        while True:
+            left = end - asyncio.get_running_loop().time()
+            if left <= 0:
+                return out
+            try:
+                h = await asyncio.wait_for(r.readexactly(2), left)
+            except asyncio.TimeoutError:
+                return out
+            n = h[1] & 127
+            if n == 126:
+                n = struct.unpack("!H", await r.readexactly(2))[0]
+            elif n == 127:
+                n = struct.unpack("!Q", await r.readexactly(8))[0]
+            out.append(json.loads(await r.readexactly(n)))
+
+    async def main():
+        tmp = tempfile.mkdtemp()
+        m = Mixer(flat_state())
+        app = App(m, Store(os.path.join(tmp, "s.json")), tmp, {"mode": "sim"})
+        srv = asyncio.create_task(app.serve("127.0.0.1", 18766))
+        await asyncio.sleep(0.3)
+        lr, lw = await connect(18766)
+        fr, fw = await connect(18766)
+        await send(lw, {"type": "hello", "lite": True})
+        await send(fw, {"type": "hello"})
+        await asyncio.sleep(0.2)
+        await send(fw, {"type": "set", "path": "ch.2.mute", "value": True})
+        lite = await recv_all(lr, 1.0)
+        full = await recv_all(fr, 0.3)
+        types = [x["type"] for x in lite]
+        assert types and types[0] == "state", types
+        assert {"type": "set", "path": "ch.2.mute", "value": True} in lite
+        assert not {"meters", "spectrum", "sys", "update"} & set(types), types
+        assert {"meters", "spectrum", "sys"} <= {x["type"] for x in full}
+        # Änderung vom Pult geht an die Weboberfläche
+        await send(lw, {"type": "set", "path": "ch.0.vol", "value": -12.5})
+        full = await recv_all(fr, 0.5)
+        assert {"type": "set", "path": "ch.0.vol", "value": -12.5} in full
+        assert app.store.current["ch"][0]["vol"] == -12.5
+        for w in (lw, fw):
+            w.close()
+        srv.cancel()
+    asyncio.run(main())
+
+
 def test_master_outputs():
     s = flat_state()
     s["master"].update(spk_on=False, phones=-6.0)

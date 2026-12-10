@@ -104,7 +104,8 @@ Server → client
 - `{type:"update", available, behind, commits, running, lastRun, log, version}` and `{type:"notice", ok, message}`
 
 Client → server
-- `{type:"hello"}`
+- `{type:"hello"}`: answered with `state` (plus `sys` and `update`); `meters`, `spectrum` and `sys` only flow after `hello`
+- `{type:"hello", lite:true}`: for control surfaces such as the [remote console](https://github.com/cgraf63/AudioMixer-RemoteConsole). Only `state`, `set`, `tx` and `notice`, no meters, spectra or system values
 - `{type:"rescan"}`: rescan audio devices
 - `{type:"update_check"}`, `{type:"update_run"}`, `{type:"power", action:"reboot"|"poweroff"}`
 - `{type:"set", path:"ch.0.vol", value:-6}`. Paths: `master.spk|phones|spk_on|phones_on|mono|mute`, `ch.N.trim|vol|pan|mute|solo|txmute|name|mode|color`, `ch.N.src.dev|in` (empty dev = interface), `ch.N.bp.on|lo|hi`, `ch.N.notch.on|f|q`, `ch.N.agc.on|target|maxgain|thr|speed` (N = 0…3)

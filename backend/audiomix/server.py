@@ -58,6 +58,8 @@ class Client:
         self.writer = writer
         self.lock = asyncio.Lock()
         self.alive = True
+        self.hello = False  # erst nach "hello" laufende Pegel usw.
+        self.lite = False   # Steuergerät (z. B. Remote-Pult): keine Pegel, Spektren, Systemwerte
 
     async def send(self, obj):
         if not self.alive:
@@ -140,9 +142,10 @@ class App:
             self.store.save()
         self._save_task = asyncio.create_task(later())
 
-    async def broadcast(self, obj, skip=None):
+    async def broadcast(self, obj, skip=None, heavy=False):
+        """An alle Clients; heavy=True (Pegel, Spektren, Systemwerte) nicht an schlanke Clients."""
         for c in list(self.clients):
-            if c is not skip:
+            if c is not skip and not (heavy and (c.lite or not c.hello)):
                 await c.send(obj)
 
     async def set_tx(self, ch, on):
@@ -159,9 +162,12 @@ class App:
         t = msg.get("type")
         st = self.store
         if t == "hello":
+            client.lite = msg.get("lite") is True
+            client.hello = True
             await client.send(self.state_msg())
-            await client.send(self.sysinfo.read())
-            await client.send(self.updater.status())
+            if not client.lite:
+                await client.send(self.sysinfo.read())
+                await client.send(self.updater.status())
         elif t == "update_status":
             await client.send(self.updater.status())
         elif t == "update_check":
@@ -338,18 +344,18 @@ class App:
             if not self.clients:
                 continue
             if k % (2 * hz) == 0:                # CPU, RAM, Temperatur alle 2 s
-                await self.broadcast(self.sysinfo.read())
+                await self.broadcast(self.sysinfo.read(), heavy=True)
             if k % (10 * hz) == 0 and self.updater.status()["running"]:
-                await self.broadcast(self.updater.status())
+                await self.broadcast(self.updater.status(), heavy=True)
             if self.info.get("rev") != rev:   # Geräte geöffnet/getrennt: Liste und Status an alle
                 rev = self.info.get("rev")
                 await self.broadcast(self.state_msg())
             m["mode"] = self.info.get("mode")
             m["device"] = self.info.get("device")
-            await self.broadcast(m)
+            await self.broadcast(m, heavy=True)
             k += 1
             if k % 2 == 0:  # Spektren mit 10 Hz
-                await self.broadcast(self.mixer.spectrum())
+                await self.broadcast(self.mixer.spectrum(), heavy=True)
             for c in [c for c in self.clients if not c.alive]:
                 self.clients.discard(c)
 
