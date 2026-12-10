@@ -19,7 +19,8 @@ UPDATE_LOG = os.path.join(STATE_DIR, "update.log")
 UPDATE_STATE = os.path.join(STATE_DIR, "update-state.json")
 UPDATE_HELPER = "/usr/local/sbin/audiomix-update"
 BRANCH = "main"
-DONE_MARK = "Audio-Mixer ist aktualisiert"
+DONE_MARK = "Audio mixer updated"
+DONE_MARK_OLD = "Audio-Mixer ist aktualisiert"   # older helper still running during the update
 
 
 def _run(args, timeout=30):
@@ -122,9 +123,9 @@ class Updater:
 
     def available(self):
         if not os.path.isdir(os.path.join(ROOT, ".git")):
-            return False, "keine Git-Installation (manuell kopiert oder Entwicklungsumgebung)"
+            return False, "not a git install (copied manually or a development setup)"
         if not os.path.exists(UPDATE_HELPER):
-            return False, "Update-Helfer fehlt (mit deploy/install.sh installieren)"
+            return False, "update helper missing (install with deploy/install.sh)"
         return True, ""
 
     @staticmethod
@@ -153,13 +154,13 @@ class Updater:
             return st
         tail = self.log_tail(60)
         last = tail.rsplit("=== Update", 1)[-1]
-        if DONE_MARK in last:
-            st = {"startedAt": None, "lastRun": {"at": time.time(), "ok": True, "message": "Update installiert"}}
+        if DONE_MARK in last or DONE_MARK_OLD in last:
+            st = {"startedAt": None, "lastRun": {"at": time.time(), "ok": True, "message": "update installed"}}
             self._write_state(st)
         else:
             err = re.findall(r"ERROR: (.+)", last)
             if err or time.time() - st["startedAt"] > 20 * 60:
-                msg = err[-1] if err else "Update nicht fertig geworden - siehe update.log"
+                msg = err[-1] if err else "update did not finish - see update.log"
                 st = {"startedAt": None, "lastRun": {"at": time.time(), "ok": False, "message": msg}}
                 self._write_state(st)
         return st
@@ -182,7 +183,7 @@ class Updater:
         code, _, err = _git("fetch", "--quiet", "origin", BRANCH, timeout=90)
         self.last_check = time.time()
         if code != 0:
-            self.check_error = (err.splitlines() or ["git fetch fehlgeschlagen"])[-1]
+            self.check_error = (err.splitlines() or ["git fetch failed"])[-1]
             return
         self.check_error = ""
         _, n, _ = _git("rev-list", "--count", f"HEAD..origin/{BRANCH}")
@@ -195,19 +196,19 @@ class Updater:
         if not ok:
             return False, reason
         if self._state().get("startedAt"):
-            return False, "Update läuft bereits"
+            return False, "an update is already running"
         code, _, err = _run(["sudo", "-n", "systemctl", "start", "--no-block", "audiomix-update.service"])
         if code != 0:
-            return False, err or "Update konnte nicht gestartet werden (sudo-Regel?)"
+            return False, err or "could not start the update (sudo rule?)"
         self._write_state({"startedAt": time.time(), "lastRun": self._state().get("lastRun")})
-        return True, "Update gestartet - der Audio-Mixer startet danach neu"
+        return True, "update started - the audio mixer restarts afterwards"
 
 
 def power(action):
     if action not in ("reboot", "poweroff"):
-        return False, "unbekannte Aktion"
+        return False, "unknown action"
     code, _, err = _run(["sudo", "-n", "systemctl", action], timeout=15)
     if code != 0:
-        return False, err or f"systemctl {action} fehlgeschlagen"
-    return True, ("Pi startet neu - in 1–2 Minuten wieder da" if action == "reboot"
-                  else "Pi schaltet aus - erst ausstecken, wenn die grüne LED nicht mehr blinkt")
+        return False, err or f"systemctl {action} failed"
+    return True, ("Pi is rebooting - back in 1-2 minutes" if action == "reboot"
+                  else "Pi is shutting down - unplug only when the green LED has stopped blinking")

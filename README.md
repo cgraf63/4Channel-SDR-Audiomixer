@@ -1,183 +1,187 @@
-# SHACK AUDIO MIXER (4 Kanäle, Empfang)
+# SHACK AUDIO MIXER (4 channels, receive)
 
-Mischt das Empfangs-Audio von vier Funkgeräten auf Lautsprecher und Kopfhörer. Teil der SHACK-SERVER-Familie. Ein Raspberry Pi 4 rechnet pro Kanal Bandpass, Notch und AGC. Bedient wird der Mixer über eine Weboberfläche im Stil des Shack-Servers.
+Mixes the receive audio of four transceivers to speakers and headphones. Part of the SHACK-SERVER family. A Raspberry Pi 4 runs bandpass, notch and AGC for every channel. The mixer is operated through a web interface in the SHACK-SERVER style.
 
-![Weboberfläche](docs/oberflaeche.png)
+📄 **Quick start, one A4 page:** [English](docs/quickstart/AUDIOMIX_QuickStart_EN.pdf) · [Deutsch](docs/quickstart/AUDIOMIX_Kurzanleitung_DE.pdf). Source and layout: `docs/quickstart/quickstart.py` (`python3 docs/quickstart/quickstart.py` rebuilds both PDFs; needs playwright + Chromium).
 
-## Signalweg
+![Web interface](docs/screenshot.png)
+
+## Signal path
 
 ```
-FTDX10  DATA OUT (RTTY/DATA, Pin 5) ──Trenntrafo──> UMC404HD IN 1 ─┐
-RGO One ACC1 / Lautsprecher-Ausgang ──Trenntrafo──> UMC404HD IN 2 ─┤
-FTX-1   fester Pegel / Kopfhörer    ──Trenntrafo──> UMC404HD IN 3 ─┼─USB─> Raspberry Pi 4 ─USB─> UMC404HD
-QMX+    Kopfhörer                   ──Trenntrafo──> UMC404HD IN 4 ─┘                         ├─ OUT 1/2: Lautsprecher
-                                                                                             └─ OUT 3/4: Kopfhörer
+FTDX10  DATA OUT (RTTY/DATA, pin 5) ──isolation tf──> UMC404HD IN 1 ─┐
+RGO One ACC1 / speaker output       ──isolation tf──> UMC404HD IN 2 ─┤
+FTX-1   fixed level / headphones    ──isolation tf──> UMC404HD IN 3 ─┼─USB─> Raspberry Pi 4 ─USB─> UMC404HD
+QMX+    headphones                  ──isolation tf──> UMC404HD IN 4 ─┘                         ├─ OUT 1/2: speakers
+                                                                                               └─ OUT 3/4: headphones
 ```
 
-- Der Mixer hört nur zu. Er hat keine Verbindung zu PTT oder CAT der Funkgeräte.
-- Das Mikrofon bleibt bewusst getrennt: Der MIC-VOICE-PROCESSOR läuft auf einem eigenen Pi und speist nur den Haupttransceiver. Die anderen Funkgeräte haben eigene Mikrofone. Empfang und Senden beeinflussen sich so nicht, auch nicht durch HF-Einstreuung oder Masseschleifen.
-- Die USB-Anschlüsse von FTDX10 und QMX+ bleiben frei für den PC (WSJT-X).
-- Pro Eingang ein 1:1-Trenntrafo (NF-Übertrager 600 Ω : 600 Ω) gegen Brummschleifen. Sekundärseite symmetrisch auf Spitze/Ring der 6,3-mm-Klinke.
+- The mixer only listens. It has no connection to PTT or CAT of the transceivers.
+- The microphone stays separate on purpose: the MIC-VOICE-PROCESSOR runs on a Pi of its own and feeds only the main transceiver. The other transceivers have their own microphones. Receive and transmit cannot affect each other this way, not even through RF pickup or ground loops.
+- The USB ports of the FTDX10 and the QMX+ stay free for the PC (WSJT-X).
+- One 1:1 isolation transformer (audio transformer 600 Ω : 600 Ω) per input against hum loops. Secondary side balanced to tip/ring of the 6.3 mm jack.
 
-### Audio-Abgriff pro Funkgerät
+### Audio tap per transceiver
 
-| Kanal | Gerät | Abgriff | Pegel | Voreinstellung |
+| Channel | Transceiver | Tap | Level | Preset |
 |---|---|---|---|---|
-| 1 | FTDX10 | DATA OUT, Pin 5 am RTTY/DATA-Anschluss | fest | SSB |
-| 2 | RGO One | ACC1 oder externer Lautsprecher-Ausgang | **offen**: liefert ACC1 einen festen Pegel? | CW |
-| 3 | FTX-1 | Buchse mit festem Pegel, sonst Kopfhörer | **offen**: welche Buchse? | DIGI |
-| 4 | QMX+ | Kopfhörer (USB gehört WSJT-X) | hängt vom Lautstärkeregler ab | SSB |
+| 1 | FTDX10 | DATA OUT, pin 5 of the RTTY/DATA jack | fixed | SSB |
+| 2 | RGO One | ACC1 or external speaker output | **open**: does ACC1 give a fixed level? | CW |
+| 3 | FTX-1 | jack with fixed level, otherwise headphones | **open**: which jack? | DIGI |
+| 4 | QMX+ | headphones (USB belongs to WSJT-X) | depends on the volume knob | SSB |
 
-Statt über einen analogen Eingang kann jeder Kanal auch direkt von einem **USB-Funkgerät** am Pi kommen (siehe Setup). Ein USB-Audiogerät kann aber nur ein Rechner gleichzeitig nutzen: Hängt das Funkgerät am Pi, steht es WSJT-X am PC nicht zur Verfügung.
+Instead of an analog input, any channel can also come from a **USB transceiver** connected to the Pi (see Setup). A USB audio device can only be used by one computer at a time, though: if the transceiver is connected to the Pi, WSJT-X on the PC cannot use it.
 
-Bei Abgriffen am Kopfhörer- oder Lautsprecherausgang den Lautstärkeregler am Funkgerät einmal einstellen und dann stehen lassen. Die AGC im Mixer gleicht kleinere Unterschiede aus.
+When tapping a headphone or speaker output, set the volume knob on the transceiver once and leave it there. The AGC in the mixer evens out smaller differences.
 
 ## Hardware
 
-- Raspberry Pi 4 (Pi 5 geht auch, Zero 2 W mit grösserer Blockgrösse)
-- Behringer **UMC404HD**: 4 Line-Eingänge, 4 Ausgänge, 48 kHz
-  - Regler **MIX** ganz auf **PLAYBACK**, sonst hört man die Eingänge zusätzlich direkt und ungefiltert.
-  - Kanal 1 und 2: Schalter **LINE/INST** auf LINE.
-  - Eingangsregler so stellen, dass die Spitzen in der Oberfläche (EINGÄNGE) bei etwa −18 dBFS liegen und nie rot werden.
-  - Lautsprecher an MAIN OUT bzw. Ausgang 1/2. Prüfen, welche Ausgänge der Kopfhörerausgang des UMC404HD wiedergibt. Gibt er 1/2 wieder, die Kopfhörer-Ausgänge mit `--phones` anders legen oder einen separaten Kopfhörerverstärker an 3/4 hängen.
-- 4 NF-Übertrager 1:1, Ferrite auf allen Kabeln
+- Raspberry Pi 4 (Pi 5 works too, Zero 2 W with a larger block size)
+- Behringer **UMC404HD**: 4 line inputs, 4 outputs, 48 kHz
+  - Turn the **MIX** knob fully to **PLAYBACK**, otherwise you also hear the inputs directly and unfiltered.
+  - Channels 1 and 2: **LINE/INST** switch to LINE.
+  - Set the input gain so that the peaks in the web interface (INPUTS) sit around −18 dBFS and never turn red.
+  - Speakers on MAIN OUT or output 1/2. Check which outputs the headphone jack of the UMC404HD plays. If it plays 1/2, move the headphone outputs with `--phones` or connect a separate headphone amplifier to 3/4.
+- 4 audio transformers 1:1, ferrites on all cables
 
-## Funktionen
+## Features
 
-### Setup (Knopf SETUP oder Doppelklick auf einen Kanalnamen)
+### Setup (SETUP button or double-click on a channel name)
 
-Pro Kanal, gespeichert auf dem Pi:
+Per channel, saved on the Pi:
 
-- **Name** (bis 12 Zeichen), erscheint überall in der Oberfläche
-- **Farbe**: Lime, Petrol, Orange oder Pink. Kanalzug, Eingangszeile, Spektrum und Detailkarten erscheinen in dieser Farbe. Alles Allgemeine (Kopf, Setup, Master) ist Petrol.
-- **Quelle**: ein Eingang des UMC404HD oder ein **USB-Audiogerät** (z. B. ein Funkgerät per USB am Pi) mit Kanalwahl. Der Status zeigt, ob die Quelle läuft. **GERÄTE NEU SUCHEN** nach dem Einstecken eines Geräts.
+- **Name** (up to 12 characters), shown everywhere in the interface
+- **Color**: lime, petrol, orange or pink. Channel strip, input row, spectrum and detail cards use this color. Everything general (header, setup, master) is petrol.
+- **Source**: an input of the UMC404HD or a **USB audio device** (e.g. a transceiver connected to the Pi by USB) with channel selection. The status shows whether the source is running. **RESCAN DEVICES** after plugging in a device.
 
-Ein USB-Funkgerät hat seinen eigenen Takt (einige 10 ppm Abweichung zum UMC404HD). Ein Puffer mit Regelung gleicht das aus, indem er das Lesetempo um bis zu ±0,5 % anpasst. Die Tonhöhe ändert sich dabei unhörbar wenig, es gibt keine Aussetzer oder Knackser. Das UMC404HD bleibt der Takt für alles und liefert die Ausgänge. Wird ein USB-Gerät abgezogen, wird nur sein Kanal still. Die Geräte werden mit ihrem Namen ohne ALSA-Nummer (`hw:3,0`) gespeichert, damit die Zuordnung nach einem Neustart oder nach Umstecken erhalten bleibt. USB-Quellen müssen 48 kHz können (bei Funkgeräten üblich).
+A USB transceiver has its own clock (some 10 ppm off the UMC404HD). A buffer with a control loop compensates by adjusting the read rate by up to ±0.5 %. The pitch changes by an inaudible amount, and there are no dropouts or clicks. The UMC404HD stays the clock for everything and drives the outputs. If a USB device is unplugged, only its channel goes quiet. Devices are stored by name without the ALSA number (`hw:3,0`), so the assignment survives a reboot or replugging. USB sources must support 48 kHz (usual for transceivers).
 
-### Mischfunktionen pro Kanal
+### Mixing per channel
 
-| Funktion | Umsetzung |
+| Function | Implementation |
 |---|---|
-| Lautstärke | Fader −∞ bis +10 dB, Doppelklick = 0 dB, Mausrad in 0,5-dB-Schritten |
-| Pan | konstante Leistung (Mitte je −3 dB). Startwerte L60 · L20 · R20 · R60, damit sich die Geräte im Kopfhörer räumlich trennen |
-| Mute / Solo | Sobald ein Kanal auf SOLO steht, hört man nur die Solo-Kanäle |
-| Bandpass | Hochpass und Tiefpass, je Butterworth 8. Ordnung (48 dB/Okt). Flanken im Spektrum ziehen, Mitte ziehen verschiebt den Durchlass, Mausrad ändert die Breite |
-| Voreinstellungen | **SSB** 250–2800 Hz · **CW** 450–950 Hz · **DIGI** 100–3200 Hz, dazu passende AGC-Regelzeit |
-| Notch | einstellbare Kerbe 100–3900 Hz, Güte 1–40. Doppelklick auf einen Pfeifton im Spektrum setzt sie |
-| AGC | Spitzenwert-Detektor nach dem Filter, Zielpegel, maximale Verstärkung, Schwelle (darunter bleibt die Verstärkung stehen, damit Rauschen in Pausen nicht hochgezogen wird), FAST 150 ms / 30 dB/s oder SLOW 800 ms / 8 dB/s |
-| Trim | ±20 dB Eingangsabgleich |
-| TX-MUTE | Stummschalten beim Senden: **AUS**, **EIGEN** (wenn dieses Funkgerät sendet) oder **ALLE** (sobald irgendein Funkgerät sendet, Standard). Den Sendezustand meldet der Shack-Server, siehe unten |
-| Anzeigen | Eingangspegel, Pegel nach Fader, AGC-Verstärkung, Mini-Spektrum, grosses Spektrum vor und nach dem Filter mit Filterkurve |
+| Volume | fader −∞ to +10 dB, double-click = 0 dB, scroll wheel in 0.5 dB steps |
+| Pan | constant power (center −3 dB each side). Defaults L60 · L20 · R20 · R60, so the transceivers are spread out in the headphones |
+| Mute / Solo | as soon as a channel is on SOLO, only the solo channels are heard |
+| Bandpass | high-pass and low-pass, each Butterworth 8th order (48 dB/oct). Drag the edges in the spectrum, drag the middle to shift the passband, scroll wheel changes the width |
+| Presets | **SSB** 250–2800 Hz · **CW** 450–950 Hz · **DIGI** 100–3200 Hz, with a matching AGC speed |
+| Notch | adjustable notch 100–3900 Hz, Q 1–40. Double-click on a whistle in the spectrum to set it |
+| AGC | peak detector after the filter, target level, max gain, threshold (below it the gain holds, so noise in pauses is not pulled up), FAST 150 ms / 30 dB/s or SLOW 800 ms / 8 dB/s |
+| Trim | ±20 dB input adjustment |
+| TX-MUTE | mute while transmitting: **OFF**, **OWN** (when this transceiver transmits) or **ANY** (as soon as any transceiver transmits, default). SHACK-SERVER reports the transmit state, see below |
+| Displays | input level, level after fader, AGC gain, mini spectrum, large spectrum before and after the filter with filter curve |
 
-Master: getrennte Pegel für Lautsprecher (Ausgänge 1/2) und Kopfhörer (3/4), jeweils ein/aus, MONO, MUTE ALL, Limiter bei −1 dBFS mit 1 Block Vorschau.
+Master: separate levels for speakers (outputs 1/2) and headphones (3/4), each on/off, MONO, MUTE ALL, limiter at −1 dBFS with 1 block lookahead.
 
-Alle Verstärkungen werden pro Block berechnet und innerhalb des Blocks interpoliert, deshalb klicken Fader, Mute und Pan nicht. Die Einstellungen speichert der Pi 3 Sekunden nach der letzten Änderung.
+All gains are calculated per block and interpolated within the block, so faders, mute and pan do not click. The Pi saves the settings 3 seconds after the last change.
 
-## Weboberfläche (`web/index.html`)
+## Web interface (`web/index.html`)
 
-- Oben vier Kanalzüge und der Master, darunter das grosse Spektrum des gewählten Kanals (Klick auf einen Kanalzug oder die Namen über dem Spektrum), rechts die Eingangspegel mit Trim und TX-MUTE, unten Bandpass, Notch und AGC des gewählten Kanals.
-- Doppelklick auf einen Kanalnamen öffnet das Setup.
-- Allgemeine Elemente in Petrol, jeder Kanal in seiner gewählten Farbe (Lime, Petrol, Orange, Pink). Oben links das SHACK-SERVER-Logo.
-- Ohne Backend läuft die Seite im **DEMO**-Modus mit simulierten Signalen.
-- Läuft auf Handy und Tablet, die Fader lassen sich mit dem Finger ziehen.
+- At the top four channel strips and the master, below the large spectrum of the selected channel (click a channel strip or the names above the spectrum), on the right the input levels with trim and TX-MUTE, at the bottom bandpass, notch and AGC of the selected channel.
+- Double-click on a channel name opens the setup.
+- General elements in petrol, every channel in its chosen color (lime, petrol, orange, pink). SHACK-SERVER logo top left.
+- Without a backend the page runs in **DEMO** mode with simulated signals.
+- Works on phones and tablets, the faders can be dragged with a finger.
 
-### System, Update und Ausschalten
+### System, update and shutdown
 
-Das Feld **SYSTEM** unten auf der Seite zeigt:
-- **CPU, RAM und Temperatur** des Pi, alle 2 Sekunden aktualisiert
-- **Stromversorgung**: Meldet der Pi Unterspannung, ist das Netzteil zu schwach. Das ist die häufigste Ursache für xruns. Das UMC404HD zieht seinen Strom über USB vom Pi, also ein kräftiges Netzteil verwenden (Pi 4: offizielles 5,1 V / 3 A).
-- **Software-Update** wie beim SHACK-SERVER: *Prüfen* holt die Liste neuer Änderungen von GitHub, *Jetzt aktualisieren* spielt sie ein, prüft die neue Version mit den Tests und startet den Dienst neu. Schlagen die Tests fehl, bleibt die alte Version. Die Seite lädt danach von selbst neu. Protokoll: `/var/lib/audiomix/update.log`.
-- **Neustart und Ausschalten**, jeweils mit zweitem Tippen zur Bestätigung. Vor dem Ausstecken immer ausschalten, das schont die SD-Karte.
+The **SYSTEM** panel at the bottom of the page shows:
+- **CPU, RAM and temperature** of the Pi, updated every 2 seconds
+- **Power supply**: if the Pi reports undervoltage, the power supply is too weak. This is the most common cause of xruns. The UMC404HD draws its power from the Pi over USB, so use a strong power supply (Pi 4: official 5.1 V / 3 A).
+- **Software update** like on SHACK-SERVER: *CHECK* fetches the list of new changes from GitHub, *UPDATE NOW* installs them, tests the new version and restarts the service. If the tests fail, the old version stays. The page then reloads by itself. Log: `/var/lib/audiomix/update.log`.
+- **Reboot and shut down**, each confirmed with a second tap. Always shut down before unplugging, it protects the SD card.
 
-Dafür ist `/opt/audiomix` eine Git-Kopie dieses Repos. Eine sudo-Regel (`deploy/sudoers-audiomix`) erlaubt dem Dienst genau drei Befehle: `systemctl reboot`, `systemctl poweroff` und das Starten von `audiomix-update.service`.
+For this, `/opt/audiomix` is a git checkout of this repo. A sudo rule (`deploy/sudoers-audiomix`) allows the service exactly three commands: `systemctl reboot`, `systemctl poweroff` and starting `audiomix-update.service`.
 
-### WebSocket-Protokoll (`/ws`, JSON)
+### WebSocket protocol (`/ws`, JSON)
 
-Server → Client
-- `{type:"state", state:{master:{...}, ch:[4×{...}]}, info:{mode, device, fs, block, outputs, main, devices, src_status}, tx:[4], modes:{...}}`
-- `{type:"set", path, value}`: Änderung durch einen anderen Client
-- `{type:"meters", in:[4], out:[4], agc:[4], L, R, limit, tx:[4], xruns}`: Pegel in dBFS, 20 Hz
-- `{type:"spectrum", pre:[4][256], post:[4][256]}`: ganze dB, Bins linear von 0 bis 4000 Hz, 10 Hz
-- `{type:"sys", cpu, mem_used, mem_total, temp, power, uptime}`: alle 2 s
-- `{type:"update", available, behind, commits, running, lastRun, log, version}` und `{type:"notice", ok, message}`
+Server → client
+- `{type:"state", state:{master:{...}, ch:[4×{...}]}, info:{mode, device, fs, block, outputs, main, devices, src_status, version}, tx:[4], modes:{...}}`
+- `{type:"set", path, value}`: change made by another client
+- `{type:"meters", in:[4], out:[4], agc:[4], L, R, limit, tx:[4], xruns}`: levels in dBFS, 20 Hz
+- `{type:"spectrum", pre:[4][256], post:[4][256]}`: whole dB, bins linear from 0 to 4000 Hz, 10 Hz
+- `{type:"sys", cpu, mem_used, mem_total, temp, power, uptime}`: every 2 s
+- `{type:"update", available, behind, commits, running, lastRun, log, version}` and `{type:"notice", ok, message}`
 
-Client → Server
+Client → server
 - `{type:"hello"}`
-- `{type:"rescan"}`: Audiogeräte neu suchen
+- `{type:"rescan"}`: rescan audio devices
 - `{type:"update_check"}`, `{type:"update_run"}`, `{type:"power", action:"reboot"|"poweroff"}`
-- `{type:"set", path:"ch.0.vol", value:-6}`. Pfade: `master.spk|phones|spk_on|phones_on|mono|mute`, `ch.N.trim|vol|pan|mute|solo|txmute|name|mode|color`, `ch.N.src.dev|in` (dev leer = Interface), `ch.N.bp.on|lo|hi`, `ch.N.notch.on|f|q`, `ch.N.agc.on|target|maxgain|thr|speed` (N = 0…3)
+- `{type:"set", path:"ch.0.vol", value:-6}`. Paths: `master.spk|phones|spk_on|phones_on|mono|mute`, `ch.N.trim|vol|pan|mute|solo|txmute|name|mode|color`, `ch.N.src.dev|in` (empty dev = interface), `ch.N.bp.on|lo|hi`, `ch.N.notch.on|f|q`, `ch.N.agc.on|target|maxgain|thr|speed` (N = 0…3)
 - `{type:"tx", ch:0, on:true}`
 
-### Stummschalten beim Senden (Shack-Server)
+### Mute while transmitting (SHACK-SERVER)
 
-Der SHACK-SERVER liest per CAT, welches Funkgerät gerade sendet. Er liest bei allen eingerichteten Geräten, nicht nur beim aktiven, und meldet das dem Mixer. Einrichtung im Shack-Server unter **Settings → Audio mixer**:
+SHACK-SERVER reads via CAT which transceiver is transmitting. It does so for every configured transceiver, not only the active one, and reports it to the mixer. Set it up in SHACK-SERVER under **Settings → Audio mixer**:
 
-1. **Report the transmit state to the audio mixer** ankreuzen
-2. Adresse `audiomix.local` (oder die IP des Mixers), Port 8080, **Test**
-3. Bei jedem Transceiver den Mixer-Kanal wählen, **Save**
+1. Tick **Report the transmit state to the audio mixer**
+2. Address `audiomix.local` (or the IP of the mixer), port 8080, **Test**
+3. Choose the mixer channel for every transceiver, **Save**
 
-Nur der Shack-Server muss den Mixer kennen, der Mixer wartet nur auf Meldungen. Welche Kanäle stumm werden, legt TX-MUTE pro Kanal fest (Feld EINGÄNGE). In der Praxis ist **ALLE** meist richtig, denn das eigene Funkgerät schaltet seinen Empfänger beim Senden meist selbst stumm, die anderen Empfänger im Shack hören das starke eigene Signal aber laut.
+Only SHACK-SERVER needs to know the mixer, the mixer just waits for reports. Which channels go quiet is set per channel with TX-MUTE (INPUTS panel). In practice **ANY** is usually right: the transmitting transceiver mostly mutes its own receiver anyway, but the other receivers in the shack hear the strong own signal loudly.
 
-Der Shack-Server fragt den Sendezustand etwa fünfmal pro Sekunde ab. Die ersten 0,2–0,4 s einer Sendung können noch hörbar sein. Er wiederholt die Meldung alle 2 s. Bleibt sie 10 s aus (Shack-Server aus, Netz weg), hebt der Mixer die Stummschaltung selbst auf.
+SHACK-SERVER polls the transmit state about five times per second. The first 0.2–0.4 s of a transmission may still be audible. It repeats the report every 2 s. If it stops for 10 s (SHACK-SERVER off, network down), the mixer releases the mute by itself.
 
-### HTTP-Schnittstelle
+### HTTP interface
 
 ```
-GET /api/state                aktueller Zustand (JSON)
-GET /api/tx?all=0,1,0,0       Sendezustand aller vier Funkgeräte (so meldet der Shack-Server)
-GET /api/tx?ch=1&on=1         Funkgerät 1 sendet   (ch = 1..4)
-GET /api/tx?ch=1&on=0         Funkgerät 1 empfängt
+GET /api/state                current state (JSON)
+GET /api/tx?all=0,1,0,0       transmit state of all four transceivers (this is what SHACK-SERVER sends)
+GET /api/tx?ch=1&on=1         transceiver 1 transmits   (ch = 1..4)
+GET /api/tx?ch=1&on=0         transceiver 1 receives
 ```
 
-Ein gemeldetes Senden gilt 10 s und muss vorher erneut gemeldet werden. Zum Testen: `curl -s "http://audiomix.local:8080/api/tx?ch=1&on=1"` oder TX am Kanalzug anklicken.
+A reported transmission is valid for 10 s and must be reported again before then. To test: `curl -s "http://audiomix.local:8080/api/tx?ch=1&on=1"` or click TX on a channel strip.
 
 ## Backend (`backend/`)
 
-Das Backend ist ein einziges Python-Programm. Die Audio-Kette rechnet mit numpy/scipy, Webserver und WebSocket nutzen nur die Standardbibliothek, die Soundkarte läuft über `sounddevice` (PortAudio). Fehlt das Interface oder wird es abgezogen, läuft die Oberfläche weiter (Anzeige **KEIN AUDIO**), und der Pi sucht alle 5 Sekunden neu.
+The backend is a single Python program. The audio chain uses numpy/scipy, web server and WebSocket use only the standard library, the sound card runs through `sounddevice` (PortAudio). If the interface is missing or unplugged, the web interface keeps running (shows **NO AUDIO**), and the Pi looks for it again every 5 seconds.
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `audiomix/dsp.py` | Mixer: Filter, AGC, Pan, Summe, Limiter, Pegel und Spektren |
-| `audiomix/server.py` | HTTP, WebSocket, `/api/…`, Speichern des Zustands |
-| `audiomix/__main__.py` | Start, Haupt-Interface und USB-Quellen, Zuordnung der Ein- und Ausgänge |
-| `audiomix/usbsrc.py` | Puffer mit Taktausgleich für USB-Quellen |
-| `audiomix/system.py` | CPU, RAM, Temperatur, Unterspannung, Software-Update, Neustart/Ausschalten |
-| `audiomix/simsource.py` | Testsignale: SSB, CW (Morse mit QSB), FT8-ähnliche 8-FSK, SSB mit Träger |
-| `tests/test_mixer.py` | Offline-Tests: Limiter, Pan, Bandpass, Notch, AGC, Mute/Solo/TX (inkl. Ablauf und HTTP-Schnittstelle), Ausgänge, Eingabeprüfung, Taktausgleich ±150 ppm, Geräteverwaltung mit nachgebautem Interface |
+| `audiomix/dsp.py` | mixer: filters, AGC, pan, sum, limiter, levels and spectra |
+| `audiomix/server.py` | HTTP, WebSocket, `/api/…`, saving the state |
+| `audiomix/__main__.py` | start, main interface and USB sources, routing of inputs and outputs |
+| `audiomix/usbsrc.py` | buffer with clock compensation for USB sources |
+| `audiomix/system.py` | CPU, RAM, temperature, undervoltage, software update, reboot/shutdown |
+| `audiomix/simsource.py` | test signals: SSB, CW (Morse with QSB), FT8-like 8-FSK, SSB with carrier |
+| `tests/test_mixer.py` | offline tests: limiter, pan, bandpass, notch, AGC, mute/solo/TX (incl. timeout and HTTP interface), outputs, input validation, clock compensation ±150 ppm, device handling with a simulated interface, system values and update check |
 
-Blockgrösse `auto`: 256 Samples auf Pi 4/5 (5,3 ms), 512 auf Zero 2 W/Pi 3. Beim Empfang stören einige Millisekunden Latenz nicht, dafür gibt es viel Reserve gegen Aussetzer.
+Block size `auto`: 256 samples on Pi 4/5 (5.3 ms), 512 on Zero 2 W/Pi 3. A few milliseconds of latency do not matter for receive audio, and there is plenty of headroom against dropouts.
 
-## Fertiges Image (empfohlen)
+Code comments and log messages of the backend are in German.
 
-Das Image `audiomix-<version>-arm64.img.xz` basiert auf Raspberry Pi OS Lite (64 Bit). Es wird im separaten Repo [4Channel-SDR-Audiomixer--image](https://github.com/cgraf63/4Channel-SDR-Audiomixer--image) gebaut und liegt dort unter **Releases**. Beim Bau klont es dieses Repo nach `/opt/audiomix` und installiert über `deploy/install.sh --image`. Spätere Updates kommen deshalb direkt über **SYSTEM → Software-Update** in der Oberfläche. Ein neues Image braucht es nur für Änderungen am System selbst (WLAN-Einrichtung, Basis-OS).
+## Ready-made image (recommended)
 
-### Erster Start
+The image `audiomix-<version>-arm64.img.xz` is based on Raspberry Pi OS Lite (64 bit). It is built in the separate repo [4Channel-SDR-Audiomixer--image](https://github.com/cgraf63/4Channel-SDR-Audiomixer--image) and published there under **Releases**. The build clones this repo to `/opt/audiomix` and installs it with `deploy/install.sh --image`. Later updates therefore come directly through **SYSTEM → Software update** in the web interface. A new image is only needed for changes to the system itself (WiFi setup, base OS).
 
-1. Das Image mit dem **Raspberry Pi Imager** schreiben (*Eigenes Image verwenden*). Anpassungen im Imager sind nicht nötig, das WLAN richtest du per Hotspot ein.
-2. Die Karte einstecken, das UMC404HD per USB anschliessen und den Pi einschalten. Der erste Start dauert 1–2 Minuten.
-3. Netzwerk:
-   - **Mit Kabel** direkt weiter zu Schritt 4.
-   - **Ohne Kabel** erscheint nach etwa 1,5 Minuten das WLAN **AUDIOMIX-Setup**. Mit dem Handy verbinden, die Einrichtungsseite öffnet sich (sonst `http://10.42.0.1` öffnen). Dort dein WLAN wählen, das Passwort eingeben und auf *Verbinden* tippen.
-4. Im Browser **http://audiomix.local:8080/** öffnen.
+### First start
 
-**Ohne WLAN (portabel, Fieldday):** Ist kein bekanntes WLAN erreichbar, bleibt der Hotspot **AUDIOMIX-Setup** offen. Der Mixer läuft in jedem Fall weiter. Über den Hotspot erreichst du die Oberfläche unter `http://10.42.0.1:8080/`.
+1. Write the image with the **Raspberry Pi Imager** (*Use custom*). No customisation in the Imager is needed, the WiFi is set up through the hotspot.
+2. Insert the card, connect the UMC404HD by USB and power up the Pi. The first start takes 1–2 minutes.
+3. Network:
+   - **With a cable** go straight to step 4.
+   - **Without a cable** the WiFi **AUDIOMIX-Setup** appears after about 1.5 minutes. Connect with your phone, the setup page opens (otherwise open `http://10.42.0.1`). Choose your WiFi, enter the password and tap *Connect*.
+4. Open **http://audiomix.local:8080/** in the browser.
 
-**Verhalten später:** Der Hotspot öffnet nur, wenn kein Netzwerk da ist. Mit gespeichertem WLAN wartet der Pi nach dem Start 3 Minuten, etwa weil der Router nach einem Stromausfall noch startet. Fällt das WLAN im Betrieb länger als 3 Minuten aus, öffnet der Hotspot wieder.
+**Without WiFi (portable, field day):** if no known WiFi is in range, the hotspot **AUDIOMIX-Setup** stays open. The mixer keeps running in any case. Through the hotspot the web interface is at `http://10.42.0.1:8080/`.
 
-**Fehlersuche ohne Bildschirm:** Die WLAN-Einrichtung schreibt `audiomix-log.txt` auf die Boot-Partition.
+**Later:** the hotspot only opens when there is no network. With a saved WiFi the Pi waits 3 minutes after booting, e.g. because the router is still starting after a power cut. If the WiFi drops for more than 3 minutes during operation, the hotspot opens again.
 
-**WLAN-Stromsparen** ist im Image abgeschaltet (`wifi-powersave-off.conf`), sonst reagiert der Pi im WLAN nur sporadisch.
+**Troubleshooting without a screen:** the WiFi setup writes `audiomix-log.txt` to the boot partition.
 
-**Service-Zugang (SSH):** SSH ist aus. Auf der Boot-Partition eine Datei `audiomix-access.txt` anlegen:
+**WiFi power saving** is switched off in the image (`wifi-powersave-off.conf`), otherwise the Pi only responds sporadically over WiFi.
+
+**Service access (SSH):** SSH is off. Create a file `audiomix-access.txt` on the boot partition:
 
 ```
 user=admin
-password=MeinGeheimnis123
+password=MySecret123
 ```
 
-Beim nächsten Start legt der Pi den Benutzer an (mit sudo), schaltet SSH ein und löscht die Datei. Danach: `ssh admin@audiomix.local`.
+On the next start the Pi creates the user (with sudo), switches SSH on and deletes the file. Then: `ssh admin@audiomix.local`.
 
-### Installation auf einem bestehenden Pi
+### Installing on an existing Pi
 
 ```bash
 git clone https://github.com/cgraf63/4Channel-SDR-Audiomixer.git
@@ -185,37 +189,38 @@ cd 4Channel-SDR-Audiomixer
 sudo ./deploy/install.sh
 ```
 
-Das Skript installiert die Pakete, legt den Benutzer `audiomix` an, legt in `/opt/audiomix` eine Git-Kopie an (für das Update aus der Oberfläche), richtet Dienste und sudo-Regel ein und startet den Dienst.
+The script installs the packages, creates the user `audiomix`, sets up a git checkout in `/opt/audiomix` (for the update from the web interface), installs the services and the sudo rule and starts the service.
 
-- Einstellungen: `/etc/default/audiomix` (Haupt-Interface, Ausgänge, Blockgrösse, Port), danach `sudo systemctl restart audiomix`
-- Audiogeräte anzeigen: `cd /opt/audiomix/backend && sudo -u audiomix ../venv/bin/python -m audiomix --list-devices`
+- Settings: `/etc/default/audiomix` (main interface, outputs, block size, port), then `sudo systemctl restart audiomix`
+- List audio devices: `cd /opt/audiomix/backend && sudo -u audiomix ../venv/bin/python -m audiomix --list-devices`
 - Log: `journalctl -u audiomix -f`
-- Empfohlen ist Raspberry Pi OS **Lite**. Läuft PipeWire/PulseAudio, belegt es die Soundkarte möglicherweise.
-- Die Schriften lädt die Seite aus dem Netz. Ohne Internet erscheinen Ersatzschriften, die Funktion ist dieselbe.
+- Raspberry Pi OS **Lite** is recommended. If PipeWire/PulseAudio is running, it may grab the sound card.
+- The page loads its fonts from the internet. Without internet, fallback fonts are used, everything else works the same.
 
-### Ohne Soundkarte testen (PC oder Pi)
+### Testing without a sound card (PC or Pi)
 
 ```bash
 cd backend
-python3 -m audiomix --simulate --port 8080      # Testsignale, http://localhost:8080/
-python3 -m tests.test_mixer                     # Offline-Tests
+python3 -m audiomix --simulate --port 8080      # test signals, http://localhost:8080/
+python3 -m tests.test_mixer                     # offline tests
 ```
 
 ## Status
 
-- [x] Mixer-Kette: Bandpass, Notch, AGC, Fader, Pan, Mute/Solo, Limiter, zwei Ausgangspaare
-- [x] Weboberfläche mit Spektren und vier Farbschemata, Demo-Modus
-- [x] Server mit WebSocket und HTTP-Schnittstelle für den Sendezustand
-- [x] systemd-Dienst, Installationsskript, Image mit WLAN-Einrichtung per Hotspot (separates Repo)
-- [x] Systemanzeige (CPU, RAM, Temperatur, Unterspannung), Software-Update, Neustart/Ausschalten
-- [x] Setup: Name, Farbe und Quelle pro Kanal, USB-Funkgeräte mit Taktausgleich
-- [ ] Klären: fester Pegel an ACC1 des RGO One, passende Buchse am FTX-1
-- [ ] Prüfen: Bluetooth-Empfang (FTX-1 mit BU-6, Xiegu X6100) als weitere Quelle
-- [ ] Test auf dem Pi mit UMC404HD und den vier Funkgeräten, Feinabstimmung der Voreinstellungen
-- [x] Stummschalten beim Senden: TX-MUTE aus/eigen/alle, Herzschlag, Meldung vom Shack-Server (im SHACK-SERVER integriert)
-- [ ] Stummschalten beim Senden mit den echten Funkgeräten testen
-- [ ] Mitschnitt
+- [x] Mixer chain: bandpass, notch, AGC, fader, pan, mute/solo, limiter, two output pairs
+- [x] Web interface with spectra and four colors, demo mode, English
+- [x] Server with WebSocket and HTTP interface for the transmit state
+- [x] systemd service, install script, image with WiFi setup through a hotspot (separate repo)
+- [x] System display (CPU, RAM, temperature, undervoltage), software update, reboot/shutdown
+- [x] Setup: name, color and source per channel, USB transceivers with clock compensation
+- [x] Mute while transmitting: TX-MUTE off/own/any, heartbeat, reports from SHACK-SERVER (integrated in SHACK-SERVER)
+- [x] Quick start (PDF, English and German)
+- [ ] Clarify: fixed level on ACC1 of the RGO One, which jack on the FTX-1
+- [ ] Check: Bluetooth receive (FTX-1 with BU-6, Xiegu X6100) as another source
+- [ ] Test on the Pi with the UMC404HD and the four transceivers, fine-tune the presets
+- [ ] Test mute while transmitting with the real transceivers
+- [ ] Recording
 
-## Lizenz
+## License
 
-MIT, siehe [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

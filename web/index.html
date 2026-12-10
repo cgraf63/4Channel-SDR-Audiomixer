@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -240,29 +240,29 @@ input[type=range].pan::-moz-range-progress{background:var(--track)}
 <body>
 <header>
   <div class="brandwrap">
-    <img src="assets/shack-server-logo.svg" alt="SHACK-SERVER" title="Teil der SHACK-SERVER-Familie">
+    <img src="assets/shack-server-logo.svg" alt="SHACK-SERVER" title="Part of the SHACK-SERVER family">
     <div class="brand">
       <div class="fam">SHACK-SERVER</div>
       <h1>AUDIO MIX</h1>
-      <p id="subline">FTDX10 · RGO ONE · FTX-1 · QMX+ → UMC404HD → Pi → Lautsprecher / Kopfhörer</p>
+      <p id="subline">FTDX10 · RGO ONE · FTX-1 · QMX+ → UMC404HD → Pi → speakers / headphones</p>
     </div>
   </div>
   <div class="hdr-right">
-    <button class="btn" id="setupBtn" title="Namen, Farben und Audioquellen der Kanäle">SETUP</button>
+    <button class="btn" id="setupBtn" title="Names, colors and audio sources of the channels">SETUP</button>
     <span class="chip demo" id="status">DEMO</span>
-    <button class="btn kill" id="muteAll" title="Alle Ausgänge stumm">MUTE ALL</button>
+    <button class="btn kill" id="muteAll" title="Mute all outputs">MUTE ALL</button>
   </div>
 </header>
 
 <main class="grid">
   <section class="panel" id="setup">
-    <div class="ptitle"><h2>SETUP · KANÄLE</h2><span class="sub">Änderungen werden auf dem Pi gespeichert</span></div>
+    <div class="ptitle"><h2>SETUP · CHANNELS</h2><span class="sub">Changes are saved on the Pi</span></div>
     <div id="setupRows"></div>
     <div class="sfoot">
-      <button class="btn" id="rescanBtn" title="Nach neu eingesteckten Audiogeräten suchen">GERÄTE NEU SUCHEN</button>
-      <div class="ihint">Quelle <b>UMC404HD</b>: analoger Eingang über Trenntrafo. Quelle <b>USB-Gerät</b>: Funkgerät direkt per USB am Pi, Takt wird automatisch angeglichen.
-        Ein USB-Funkgerät kann nur ein Rechner gleichzeitig nutzen – hängt es am Pi, steht es WSJT-X am PC nicht zur Verfügung. Umstellen der Quelle unterbricht den Ton kurz.</div>
-      <button class="btn" id="setupClose">FERTIG</button>
+      <button class="btn" id="rescanBtn" title="Look for newly plugged-in audio devices">RESCAN DEVICES</button>
+      <div class="ihint">Source <b>UMC404HD</b>: analog input via isolation transformer. Source <b>USB device</b>: transceiver connected to the Pi by USB, its clock is matched automatically.
+        A USB transceiver can only be used by one computer at a time – if it is connected to the Pi, WSJT-X on the PC cannot use it. Changing a source interrupts the audio briefly.</div>
+      <button class="btn" id="setupClose">DONE</button>
     </div>
   </section>
 
@@ -275,19 +275,19 @@ input[type=range].pan::-moz-range-progress{background:var(--track)}
       <div class="seg" id="viewSeg">
         <button data-v="pre">IN</button><button data-v="post">FILTER</button><button data-v="both" class="on">BOTH</button>
       </div>
-      <span class="sub">Flanken ziehen = Bandpass · Mitte ziehen = verschieben · N = Notch (Doppelklick setzt) · Mausrad = Breite / Q</span>
+      <span class="sub">drag edges = bandpass · drag middle = shift · N = notch (double-click sets it) · scroll wheel = width / Q</span>
     </div>
     <div id="specWrap"><canvas id="spec"></canvas><div id="offMark">MUTE</div></div>
     <div class="legend">
-      <span><i style="background:var(--pre)"></i>Eingang</span>
-      <span><i style="background:var(--lime)"></i>nach Bandpass/Notch</span>
-      <span><i style="background:var(--eq)"></i>Filterkurve (rechte Achse)</span>
-      <span><i style="background:var(--amber)"></i>Notch</span>
+      <span><i style="background:var(--pre)"></i>input</span>
+      <span><i style="background:var(--lime)"></i>after bandpass/notch</span>
+      <span><i style="background:var(--eq)"></i>filter curve (right axis)</span>
+      <span><i style="background:var(--amber)"></i>notch</span>
     </div>
   </section>
 
   <section class="panel">
-    <div class="ptitle"><h2>EINGÄNGE</h2><span class="sub" id="procSub">48 kHz · 4 Kanäle</span></div>
+    <div class="ptitle"><h2>INPUTS</h2><span class="sub" id="procSub">48 kHz · 4 channels</span></div>
     <div class="inputs" id="inputs"></div>
   </section>
 
@@ -299,19 +299,19 @@ input[type=range].pan::-moz-range-progress{background:var(--track)}
       <div class="stats">
         <div class="stat"><label>CPU</label><b id="sCpu">–</b><div class="sbar"><i id="sCpuBar"></i></div></div>
         <div class="stat"><label>RAM</label><b id="sRam">–</b><div class="sbar"><i id="sRamBar"></i></div></div>
-        <div class="stat"><label>TEMPERATUR</label><b id="sTemp">–</b><div class="sbar"><i id="sTempBar"></i></div></div>
-        <div class="stat"><label>STROMVERSORGUNG</label><b id="sPow">–</b><span class="ssub" id="sPowSub"></span></div>
+        <div class="stat"><label>TEMPERATURE</label><b id="sTemp">–</b><div class="sbar"><i id="sTempBar"></i></div></div>
+        <div class="stat"><label>POWER SUPPLY</label><b id="sPow">–</b><span class="ssub" id="sPowSub"></span></div>
       </div>
       <div class="upd">
-        <div class="updhead"><label>SOFTWARE-UPDATE</label><span id="uState">–</span></div>
+        <div class="updhead"><label>SOFTWARE UPDATE</label><span id="uState">–</span></div>
         <ul class="commits" id="uList"></ul>
-        <div class="btnrow"><button class="btn" id="uCheck">PRÜFEN</button><button class="btn prim" id="uRun" disabled>JETZT AKTUALISIEREN</button></div>
+        <div class="btnrow"><button class="btn" id="uCheck">CHECK</button><button class="btn prim" id="uRun" disabled>UPDATE NOW</button></div>
         <pre class="ulog" id="uLog" hidden></pre>
       </div>
       <div class="pwr">
-        <label>RASPBERRY PI</label><span class="ssub" id="sUp">Laufzeit –</span>
-        <div class="btnrow col"><button class="btn" id="pReboot">NEUSTART</button><button class="btn danger" id="pOff">AUSSCHALTEN</button></div>
-        <div class="note">Vor dem Ausstecken immer ausschalten – sonst kann die SD-Karte Schaden nehmen.</div>
+        <label>RASPBERRY PI</label><span class="ssub" id="sUp">Uptime –</span>
+        <div class="btnrow col"><button class="btn" id="pReboot">REBOOT</button><button class="btn danger" id="pOff">SHUT DOWN</button></div>
+        <div class="note">Always shut down before unplugging – otherwise the SD card can get damaged.</div>
       </div>
     </div>
   </section>
@@ -383,8 +383,8 @@ function mergeState(s){
 }
 try { const s = localStorage.getItem('am_demo_state'); if (s) state = mergeState(JSON.parse(s)); } catch(e) {}
 state.ch.forEach(c => { if (c.txmute === true) c.txmute = 'own'; else if (c.txmute === false) c.txmute = 'off'; });
-const DEMO_INFO = {mode:'demo', main:{name:'UMC404HD (Demo)', inputs:4}, devices:[{name:'USB Audio CODEC (Demo)', inputs:2}],
-  src_status:['ok (Demo)', 'ok (Demo)', 'ok (Demo)', 'ok (Demo)'], outputs:['spk', 'phones']};
+const DEMO_INFO = {mode:'demo', main:{name:'UMC404HD (demo)', inputs:4}, devices:[{name:'USB Audio CODEC (demo)', inputs:2}],
+  src_status:['ok (demo)', 'ok (demo)', 'ok (demo)', 'ok (demo)'], outputs:['spk', 'phones']};
 const INFO = () => (live && info) ? info : DEMO_INFO;
 try { focus = Math.max(0, Math.min(3, +localStorage.getItem('am_focus') || 0)); } catch(e) {}
 const CH = () => state.ch[focus];
@@ -460,17 +460,17 @@ function onMsg(m){
 }
 function updateSub(){
   const el = document.getElementById('procSub');
-  if (!live || !info) { el.textContent = '48 kHz · 4 Kanäle'; el.style.color = ''; return; }
+  if (!live || !info) { el.textContent = '48 kHz · 4 channels'; el.style.color = ''; return; }
   const x = liveMeters && liveMeters.xruns || 0;
-  el.textContent = `${info.fs/1000} kHz · Block ${info.block} · ${x} xruns`;
+  el.textContent = `${info.fs/1000} kHz · block ${info.block} · ${x} xruns`;
   el.style.color = x ? 'var(--amber)' : '';
 }
 function setStatus(){
   const s = document.getElementById('status'), sim = live && info && info.mode === 'sim';
   const nodev = live && info && info.mode === 'nodevice';
-  s.textContent = !live ? 'DEMO' : sim ? 'SIM · PI' : nodev ? 'KEIN AUDIO' : 'LIVE · PI';
+  s.textContent = !live ? 'DEMO' : sim ? 'SIM · PI' : nodev ? 'NO AUDIO' : 'LIVE · PI';
   s.className = 'chip ' + (live && !sim && !nodev ? 'live' : 'demo');
-  s.title = live && info ? info.device : 'Keine Verbindung zum Pi – Simulation im Browser';
+  s.title = live && info ? info.device : 'No connection to the Pi – simulation in the browser';
   updateSub(); syncAll();
 }
 
@@ -527,7 +527,7 @@ function fader(curve, def, get, set, isOff){
     cap.style.bottom = `calc(${p * 100}% - ${p * 22}px)`; fill.style.height = (p * 100) + '%';
     f.classList.toggle('off', !!(isOff && isOff()));
   });
-  f.title = 'Ziehen oder Mausrad · Doppelklick = ' + fmtDb(def, 0);
+  f.title = 'Drag or scroll wheel · double-click = ' + fmtDb(def, 0);
   return f;
 }
 function scale(curve, marks){
@@ -559,21 +559,21 @@ function buildStrip(i){
   const name = head.querySelector('h2');
   head.onclick = () => setFocus(i);
   name.ondblclick = () => openSetup(i);
-  name.title = 'Klick = Spektrum zeigen · Doppelklick = Name, Farbe und Quelle einstellen';
+  name.title = 'Click = show spectrum · double-click = set name, color and source';
   const txb = toggle('txchip', 'TX', () => tx[i], v => { tx[i] = v; sendRaw({type:'tx', ch:i, on:v}); },
-    'Leuchtet, wenn dieses Funkgerät sendet (Meldung vom Shack-Server per CAT). Klick = Test, verfällt nach 10 s');
+    'Lit while this transceiver transmits (reported by SHACK-SERVER via CAT). Click = test, expires after 10 s');
   txb.onclick = e => { e.stopPropagation(); tx[i] = !tx[i]; sendRaw({type:'tx', ch:i, on:tx[i]}); syncAll(); };
   head.appendChild(txb);
   s.appendChild(head);
 
-  const mini = el('canvas', 'mini'); mini.onclick = () => setFocus(i); mini.title = 'Spektrum nach dem Filter · Klick = gross anzeigen';
+  const mini = el('canvas', 'mini'); mini.onclick = () => setFocus(i); mini.title = 'Spectrum after the filter · click = show large';
   s.appendChild(mini);
   s.appendChild(segment(Object.entries(MODES).map(([k, m]) => [k, m.label]), () => ch().mode,
     v => { const c = ch(); c.mode = v; Object.assign(c.bp, MODES[v].bp); Object.assign(c.agc, MODES[v].agc); send(P + 'mode', v); }));
 
   const body = el('div', 'sbody');
   const mOut = meterBar(false);
-  const mc = el('div', 'mcol'); mc.appendChild(mOut.el); mc.title = 'Pegel nach Fader (dBFS)';
+  const mc = el('div', 'mcol'); mc.appendChild(mOut.el); mc.title = 'Level after fader (dBFS)';
   body.appendChild(mc);
   body.appendChild(scale(CH_CURVE, [10, 0, -10, -20, -40, -60]));
   body.appendChild(fader(CH_CURVE, 0, () => ch().vol, v => { ch().vol = v; send(P + 'vol', v); }, () => !audible()[i]));
@@ -585,7 +585,7 @@ function buildStrip(i){
   const pin = pan.querySelector('input'), pb = pan.querySelector('b');
   pin.oninput = () => { ch().pan = +pin.value; send(P + 'pan', ch().pan); pb.textContent = fmtPan(ch().pan); };
   pin.ondblclick = () => { ch().pan = 0; send(P + 'pan', 0); syncAll(); };
-  pin.title = 'Doppelklick = Mitte';
+  pin.title = 'Double-click = center';
   reg(() => { if (document.activeElement !== pin) pin.value = ch().pan; pb.textContent = fmtPan(ch().pan); });
   s.appendChild(pan);
 
@@ -609,7 +609,7 @@ function buildMaster(){
   s.appendChild(el('div', 'shead', '<span class="idx">◆</span><h2>MASTER</h2>'));
   const body = el('div', 'sbody');
   const mL = meterBar(true), mR = meterBar(true), mc = el('div', 'mcol');
-  mc.appendChild(mL.el); mc.appendChild(mR.el); mc.title = 'Summe L/R (dBFS, nach Limiter)';
+  mc.appendChild(mL.el); mc.appendChild(mR.el); mc.title = 'Mix L/R (dBFS, after limiter)';
   body.appendChild(mc);
   body.appendChild(scale(MA_CURVE, [0, -10, -20, -30, -40, -60]));
   const groups = {};
@@ -619,14 +619,14 @@ function buildMaster(){
       () => !M()[key + '_on'] || M().mute));
     const fv = el('span', 'fv'); g.appendChild(fv); g.appendChild(el('label', '', lab));
     reg(() => { fv.textContent = fmtDb(M()[key]); g.classList.toggle('na', !!(live && info && info.outputs && !info.outputs.includes(key)));
-      g.title = g.classList.contains('na') ? 'Ausgang nicht belegt (siehe --speaker / --phones)' : ''; });
+      g.title = g.classList.contains('na') ? 'Output not assigned (see --speaker / --phones)' : ''; });
     body.appendChild(g); groups[key] = g;
   }
   s.appendChild(body);
   const bt = el('div', 'sbtns');
-  bt.appendChild(toggle('tbtn', 'SPK', () => M().spk_on, v => { M().spk_on = v; send('master.spk_on', v); }, 'Lautsprecher (Ausgänge 1/2) ein/aus'));
-  bt.appendChild(toggle('tbtn', 'PHONES', () => M().phones_on, v => { M().phones_on = v; send('master.phones_on', v); }, 'Kopfhörer (Ausgänge 3/4) ein/aus'));
-  bt.appendChild(toggle('tbtn', 'MONO', () => M().mono, v => { M().mono = v; send('master.mono', v); }, 'Summe mono (Pan wirkungslos)'));
+  bt.appendChild(toggle('tbtn', 'SPK', () => M().spk_on, v => { M().spk_on = v; send('master.spk_on', v); }, 'Speakers (outputs 1/2) on/off'));
+  bt.appendChild(toggle('tbtn', 'PHONES', () => M().phones_on, v => { M().phones_on = v; send('master.phones_on', v); }, 'Headphones (outputs 3/4) on/off'));
+  bt.appendChild(toggle('tbtn', 'MONO', () => M().mono, v => { M().mono = v; send('master.mono', v); }, 'Mono mix (pan has no effect)'));
   s.appendChild(bt);
   const st = el('div', 'mstat', '<span><span class="led" id="limLed"></span>LIMIT</span><span id="lrVal">L −∞ · R −∞</span>');
   s.appendChild(st);
@@ -651,11 +651,11 @@ function openSetup(i){
 setupBtn.onclick = () => { if (setupEl.classList.toggle('open')) openSetup(); else setupBtn.classList.remove('on'); };
 document.getElementById('setupClose').onclick = () => { setupEl.classList.remove('open'); setupBtn.classList.remove('on'); };
 document.getElementById('rescanBtn').onclick = e => {
-  sendRaw({type:'rescan'}); e.target.textContent = 'SUCHE …'; setTimeout(() => e.target.textContent = 'GERÄTE NEU SUCHEN', 2500);
+  sendRaw({type:'rescan'}); e.target.textContent = 'SCANNING …'; setTimeout(() => e.target.textContent = 'RESCAN DEVICES', 2500);
 };
 (function(){
   const box = document.getElementById('setupRows');
-  box.appendChild(el('div', 'srow head', '<span>KANAL</span><span>NAME</span><span>FARBE</span><span>QUELLE</span><span>EINGANG</span><span>STATUS</span>'));
+  box.appendChild(el('div', 'srow head', '<span>CH</span><span>NAME</span><span>COLOR</span><span>SOURCE</span><span>INPUT</span><span>STATUS</span>'));
   for (let i = 0; i < NCH; i++) {
     const ch = () => state.ch[i], P = `ch.${i}.`;
     const r = el('div', 'srow', `<span class="idx">0${i+1}</span>`);
@@ -680,14 +680,14 @@ document.getElementById('rescanBtn').onclick = e => {
     const st = el('span', 'sstat');
     reg(() => {
       const inf = INFO(), main = inf.main || {name:'UMC404HD', inputs:4}, devs = inf.devices || [];
-      const opts = [['', `${main.name} (Interface)`, main.inputs]].concat(devs.map(d => [d.name, `USB: ${d.name}`, d.inputs]));
+      const opts = [['', `${main.name} (interface)`, main.inputs]].concat(devs.map(d => [d.name, `USB: ${d.name}`, d.inputs]));
       const cur = ch().src.dev;
-      if (cur && !opts.some(o => o[0] === cur)) opts.push([cur, `${cur} (nicht gefunden)`, Math.max(ch().src.in, 2)]);
+      if (cur && !opts.some(o => o[0] === cur)) opts.push([cur, `${cur} (not found)`, Math.max(ch().src.in, 2)]);
       const key = JSON.stringify(opts);
       if (ss.dataset.key !== key) { ss.innerHTML = ''; for (const [v, lab] of opts) { const o = el('option', '', ''); o.value = v; o.textContent = lab; ss.appendChild(o); } ss.dataset.key = key; }
       if (document.activeElement !== ss) ss.value = cur;
       const nIn = Math.max((opts.find(o => o[0] === cur) || opts[0])[2] || 1, ch().src.in);
-      if (si.options.length !== nIn) { si.innerHTML = ''; for (let k = 1; k <= nIn; k++) { const o = el('option'); o.value = k; o.textContent = (cur ? 'Kanal ' : 'Eingang ') + k; si.appendChild(o); } }
+      if (si.options.length !== nIn) { si.innerHTML = ''; for (let k = 1; k <= nIn; k++) { const o = el('option'); o.value = k; o.textContent = (cur ? 'Channel ' : 'Input ') + k; si.appendChild(o); } }
       if (document.activeElement !== si) si.value = ch().src.in;
       const sv = (inf.src_status || [])[i] || '–';
       st.textContent = sv; st.className = 'sstat ' + (sv.startsWith('ok') ? 'ok' : 'bad');
@@ -706,7 +706,7 @@ document.getElementById('rescanBtn').onclick = e => {
   const sp = document.getElementById('specPanel'), cardsBox = document.getElementById('cards');
   reg(() => { accentVars(sp, CH().color); themeVars(cardsBox, CH().color); });
   const sub = document.getElementById('subline');
-  reg(() => sub.textContent = state.ch.map(c => c.name).join(' · ') + ' → Pi → Lautsprecher / Kopfhörer');
+  reg(() => sub.textContent = state.ch.map(c => c.name).join(' · ') + ' → Pi → speakers / headphones');
   document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => {
     view = b.dataset.v; document.querySelectorAll('#viewSeg button').forEach(x => x.classList.toggle('on', x === b));
   });
@@ -720,7 +720,7 @@ const inRows = [];
     const ch = () => state.ch[i], P = `ch.${i}.`;
     const r = el('div', 'irow', '<span class="iname"></span><div class="hbar"><div class="hfill"></div><div class="hmask"></div><div class="zone"></div><div class="zone"></div></div><span class="ival">–</span>');
     const z = r.querySelectorAll('.zone'); z[0].style.left = (mPct(-18) * 100) + '%'; z[1].style.left = (mPct(-6) * 100) + '%';
-    z[0].title = '−18 dBFS: guter Arbeitspegel'; z[1].title = '−6 dBFS: Reserve wird knapp';
+    z[0].title = '−18 dBFS: good working level'; z[1].title = '−6 dBFS: little headroom left';
     const trim = el('div', 'itrim', '<span>TRIM</span><input type="range" min="-20" max="20" step="0.5"><b></b>');
     const tin = trim.querySelector('input'), tb = trim.querySelector('b');
     tin.oninput = () => { ch().trim = +tin.value; send(P + 'trim', ch().trim); tb.textContent = fmtDb(ch().trim); setP(tin); };
@@ -728,15 +728,15 @@ const inRows = [];
     reg(() => { if (document.activeElement !== tin) tin.value = ch().trim; tb.textContent = fmtDb(ch().trim); setP(tin); });
     r.appendChild(trim);
     const txr = el('div', 'itx', '<span>TX-MUTE</span>');
-    const txs = segment([['off', 'AUS'], ['own', 'EIGEN'], ['any', 'ALLE']], () => ch().txmute,
+    const txs = segment([['off', 'OFF'], ['own', 'OWN'], ['any', 'ANY']], () => ch().txmute,
       v => { ch().txmute = v; send(P + 'txmute', v); });
-    txs.title = 'Stumm, wenn … AUS: nie · EIGEN: dieses Funkgerät sendet · ALLE: irgendein Funkgerät sendet';
+    txs.title = 'Muted when … OFF: never · OWN: this transceiver transmits · ANY: any transceiver transmits';
     txr.appendChild(txs); r.appendChild(txr);
     const nm = r.querySelector('.iname'); reg(() => { nm.textContent = ch().name; accentVars(r, ch().color); });
     box.appendChild(r);
     inRows.push({fill:r.querySelector('.hmask'), val:r.querySelector('.ival')});
   }
-  box.appendChild(el('div', 'ihint', 'Eingangsregler am UMC404HD so stellen, dass Spitzen bei etwa −18 dBFS liegen und nie rot werden. TRIM gleicht danach fein ab. TX-MUTE: Den Sendezustand meldet der Shack-Server per CAT. Mit ALLE wird der Kanal stumm, sobald irgendein Funkgerät im Shack sendet.'));
+  box.appendChild(el('div', 'ihint', 'Set the input gain on the UMC404HD so that peaks sit around −18 dBFS and never turn red. TRIM fine-tunes afterwards. TX-MUTE: SHACK-SERVER reports the transmit state via CAT. With ANY the channel is muted as soon as any transceiver in the shack transmits.'));
 })();
 
 /* ---------- Detailkarten für den Fokus-Kanal ---------- */
@@ -752,24 +752,24 @@ const inRows = [];
     box.appendChild(c); return c.querySelector('.body');
   }
   let b = card('01', 'BANDPASS', 'bp');
-  const mrow = el('div', 'prow', '<span class="pl">VOREINSTELLUNG</span><span class="pv"></span>');
+  const mrow = el('div', 'prow', '<span class="pl">PRESET</span><span class="pv"></span>');
   mrow.appendChild(segment(Object.entries(MODES).map(([k, m]) => [k, m.label]), () => CH().mode,
     v => { const c = CH(); c.mode = v; Object.assign(c.bp, MODES[v].bp); Object.assign(c.agc, MODES[v].agc); send(P('mode'), v); }));
-  const mpv = mrow.querySelector('.pv'); reg(() => mpv.textContent = 'BREITE ' + fmtHz(CH().bp.hi - CH().bp.lo));
+  const mpv = mrow.querySelector('.pv'); reg(() => mpv.textContent = 'WIDTH ' + fmtHz(CH().bp.hi - CH().bp.lo));
   b.appendChild(mrow);
-  b.appendChild(paramRow('UNTERE GRENZE', 50, 3000, 10, fmtHz, () => CH().bp.lo, v => { CH().bp.lo = v; fixBp(CH().bp, 'lo'); send(P('bp.lo'), v); }));
-  b.appendChild(paramRow('OBERE GRENZE', 300, 4000, 10, fmtHz, () => CH().bp.hi, v => { CH().bp.hi = v; fixBp(CH().bp, 'hi'); send(P('bp.hi'), v); }));
+  b.appendChild(paramRow('LOW CUT', 50, 3000, 10, fmtHz, () => CH().bp.lo, v => { CH().bp.lo = v; fixBp(CH().bp, 'lo'); send(P('bp.lo'), v); }));
+  b.appendChild(paramRow('HIGH CUT', 300, 4000, 10, fmtHz, () => CH().bp.hi, v => { CH().bp.hi = v; fixBp(CH().bp, 'hi'); send(P('bp.hi'), v); }));
 
   b = card('02', 'NOTCH', 'notch');
-  b.appendChild(paramRow('FREQUENZ', 100, 3900, 5, fmtHz, () => CH().notch.f, v => { CH().notch.f = v; send(P('notch.f'), v); }));
-  b.appendChild(paramRow('GÜTE Q', 1, 40, 0.5, v => (+v).toFixed(1), () => CH().notch.q, v => { CH().notch.q = v; send(P('notch.q'), v); }));
-  b.appendChild(el('div', 'prow', '<span class="pl" style="grid-column:1/-1;line-height:1.5">Pfeifton im Spektrum: Doppelklick darauf setzt die Notch. Hohe Güte = schmale Kerbe.</span>'));
+  b.appendChild(paramRow('FREQUENCY', 100, 3900, 5, fmtHz, () => CH().notch.f, v => { CH().notch.f = v; send(P('notch.f'), v); }));
+  b.appendChild(paramRow('Q', 1, 40, 0.5, v => (+v).toFixed(1), () => CH().notch.q, v => { CH().notch.q = v; send(P('notch.q'), v); }));
+  b.appendChild(el('div', 'prow', '<span class="pl" style="grid-column:1/-1;line-height:1.5">Whistle in the spectrum: double-click it to set the notch. High Q = narrow notch.</span>'));
 
   b = card('03', 'AGC', 'agc');
-  b.appendChild(paramRow('ZIELPEGEL', -30, -3, 0.5, v => fmtDb(v) + 'FS', () => CH().agc.target, v => { CH().agc.target = v; send(P('agc.target'), v); }));
-  b.appendChild(paramRow('MAX. VERSTÄRKUNG', 0, 40, 1, v => fmtDb(v, 0), () => CH().agc.maxgain, v => { CH().agc.maxgain = v; send(P('agc.maxgain'), v); }));
-  b.appendChild(paramRow('SCHWELLE', -90, -20, 1, fmtDbfs, () => CH().agc.thr, v => { CH().agc.thr = v; send(P('agc.thr'), v); }));
-  const srow = el('div', 'prow', '<span class="pl">REGELZEIT</span><span class="pv"></span>');
+  b.appendChild(paramRow('TARGET LEVEL', -30, -3, 0.5, v => fmtDb(v) + 'FS', () => CH().agc.target, v => { CH().agc.target = v; send(P('agc.target'), v); }));
+  b.appendChild(paramRow('MAX GAIN', 0, 40, 1, v => fmtDb(v, 0), () => CH().agc.maxgain, v => { CH().agc.maxgain = v; send(P('agc.maxgain'), v); }));
+  b.appendChild(paramRow('THRESHOLD', -90, -20, 1, fmtDbfs, () => CH().agc.thr, v => { CH().agc.thr = v; send(P('agc.thr'), v); }));
+  const srow = el('div', 'prow', '<span class="pl">SPEED</span><span class="pv"></span>');
   srow.appendChild(segment([['fast', 'FAST'], ['slow', 'SLOW']], () => CH().agc.speed, v => { CH().agc.speed = v; send(P('agc.speed'), v); }));
   const spv = srow.querySelector('.pv'); reg(() => { const [h, r] = AGC_SPEED[CH().agc.speed]; spv.textContent = `${h*1000|0} ms · ${r} dB/s`; });
   b.appendChild(srow);
@@ -1087,33 +1087,33 @@ function renderSys(m){
   const tc = t >= 80 ? 'bad' : t >= 70 ? 'warn' : '';
   $('sTemp').className = tc; bar($('sTempBar'), t ? (t - 30) / 55 * 100 : 0, tc);
   const p = m.power, pw = $('sPow'), ps = $('sPowSub');
-  if (!p) { pw.textContent = '–'; pw.className = ''; ps.textContent = live ? 'keine Angabe' : 'nur auf dem Pi'; }
-  else if (p.undervolt) { pw.textContent = 'UNTERSPANNUNG'; pw.className = 'bad'; ps.textContent = 'Netzteil zu schwach – Aussetzer möglich'; }
-  else if (p.throttled) { pw.textContent = 'GEDROSSELT'; pw.className = 'warn'; ps.textContent = 'CPU taktet herunter'; }
-  else if (p.undervolt_seen) { pw.textContent = 'OK'; pw.className = 'warn'; ps.textContent = 'seit dem Start kurz Unterspannung'; }
-  else { pw.textContent = 'OK'; pw.className = ''; ps.textContent = 'keine Unterspannung'; }
-  $('sUp').textContent = 'Laufzeit ' + fmtUp(m.uptime);
+  if (!p) { pw.textContent = '–'; pw.className = ''; ps.textContent = live ? 'n/a' : 'Pi only'; }
+  else if (p.undervolt) { pw.textContent = 'UNDERVOLTAGE'; pw.className = 'bad'; ps.textContent = 'power supply too weak – dropouts possible'; }
+  else if (p.throttled) { pw.textContent = 'THROTTLED'; pw.className = 'warn'; ps.textContent = 'CPU clock reduced'; }
+  else if (p.undervolt_seen) { pw.textContent = 'OK'; pw.className = 'warn'; ps.textContent = 'brief undervoltage since boot'; }
+  else { pw.textContent = 'OK'; pw.className = ''; ps.textContent = 'no undervoltage'; }
+  $('sUp').textContent = 'Uptime ' + fmtUp(m.uptime);
 }
 function renderVersion(){
   const v = info && info.version, c = v && v.commit;
-  $('sysVer').textContent = !live ? 'Demo im Browser' :
-    [v && v.image ? 'Image ' + v.image : '', c ? `${c.hash} vom ${c.date}` : ''].filter(Boolean).join(' · ') || '–';
+  $('sysVer').textContent = !live ? 'browser demo' :
+    [v && v.image ? 'Image ' + v.image : '', c ? `${c.hash} · ${c.date}` : ''].filter(Boolean).join(' · ') || '–';
 }
 function renderUpdate(m){
   updMsg = m;
   const st = $('uState'), list = $('uList'), run = $('uRun'), chk = $('uCheck'), lg = $('uLog');
   list.innerHTML = '';
-  if (!live) { st.textContent = 'nur auf dem Pi'; st.className = ''; run.disabled = chk.disabled = true; lg.hidden = true; return; }
-  if (!m.available) { st.textContent = 'nicht verfügbar'; st.className = 'warn'; run.disabled = chk.disabled = true;
+  if (!live) { st.textContent = 'Pi only'; st.className = ''; run.disabled = chk.disabled = true; lg.hidden = true; return; }
+  if (!m.available) { st.textContent = 'not available'; st.className = 'warn'; run.disabled = chk.disabled = true;
     const li = document.createElement('li'); li.innerHTML = '<span></span>'; li.firstChild.textContent = m.reason; list.appendChild(li); lg.hidden = true; return; }
   chk.disabled = m.running; run.disabled = m.running || !m.behind;
-  if (m.running) { st.textContent = 'Update läuft …'; st.className = 'warn'; }
-  else if (m.checkError) { st.textContent = 'Prüfen fehlgeschlagen'; st.className = 'bad'; }
-  else if (m.lastCheck == null) { st.textContent = 'noch nicht geprüft'; st.className = ''; }
-  else if (m.behind) { st.textContent = `${m.behind} ${m.behind === 1 ? 'Änderung' : 'Änderungen'} verfügbar`; st.className = 'warn'; }
-  else { st.textContent = 'aktuell'; st.className = ''; }
+  if (m.running) { st.textContent = 'updating …'; st.className = 'warn'; }
+  else if (m.checkError) { st.textContent = 'check failed'; st.className = 'bad'; }
+  else if (m.lastCheck == null) { st.textContent = 'not checked yet'; st.className = ''; }
+  else if (m.behind) { st.textContent = `${m.behind} ${m.behind === 1 ? 'change' : 'changes'} available`; st.className = 'warn'; }
+  else { st.textContent = 'up to date'; st.className = ''; }
   const rows = m.checkError ? [{hash:'', date:'', subject:m.checkError}] : (m.commits || []);
-  if (!m.running && m.lastRun && !m.behind) rows.unshift({hash:'', date:new Date(m.lastRun.at*1000).toLocaleString('de-CH'), subject:(m.lastRun.ok ? '✓ ' : '✗ ') + m.lastRun.message});
+  if (!m.running && m.lastRun && !m.behind) rows.unshift({hash:'', date:new Date(m.lastRun.at*1000).toLocaleString('en-GB'), subject:(m.lastRun.ok ? '✓ ' : '✗ ') + m.lastRun.message});
   for (const c of rows) {
     const li = document.createElement('li');
     li.innerHTML = '<code></code><span></span><em></em>';
@@ -1123,18 +1123,18 @@ function renderUpdate(m){
   lg.hidden = !(m.running || (m.lastRun && !m.lastRun.ok)) || !m.log;
   lg.textContent = m.log || ''; lg.scrollTop = lg.scrollHeight;
 }
-$('uCheck').onclick = () => { $('uState').textContent = 'prüfe …'; $('uState').className = ''; sendRaw({type:'update_check'}); };
+$('uCheck').onclick = () => { $('uState').textContent = 'checking …'; $('uState').className = ''; sendRaw({type:'update_check'}); };
 $('uRun').onclick = () => { sendRaw({type:'update_run'}); $('uRun').disabled = true; };
 function arm(btn, label, armedLabel, action){
   btn.onclick = () => {
-    if (!live) { toast('Nur auf dem Pi verfügbar', false); return; }
+    if (!live) { toast('Only available on the Pi', false); return; }
     if (btn.classList.contains('armed')) { btn.classList.remove('armed'); btn.textContent = label; action(); return; }
     btn.classList.add('armed'); btn.textContent = armedLabel;
     setTimeout(() => { btn.classList.remove('armed'); btn.textContent = label; }, 4000);
   };
 }
-arm($('pReboot'), 'NEUSTART', 'WIRKLICH NEU STARTEN?', () => sendRaw({type:'power', action:'reboot'}));
-arm($('pOff'), 'AUSSCHALTEN', 'WIRKLICH AUSSCHALTEN?', () => sendRaw({type:'power', action:'poweroff'}));
+arm($('pReboot'), 'REBOOT', 'REALLY REBOOT?', () => sendRaw({type:'power', action:'reboot'}));
+arm($('pOff'), 'SHUT DOWN', 'REALLY SHUT DOWN?', () => sendRaw({type:'power', action:'poweroff'}));
 /* Demo: Beispielwerte, solange keine Verbindung zum Pi besteht */
 setInterval(() => {
   if (live) return;

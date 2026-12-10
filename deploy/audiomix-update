@@ -13,7 +13,7 @@ set -Eeuo pipefail
 APP="${AUDIOMIX_APP:-/opt/audiomix}"
 APP_USER="${AUDIOMIX_USER:-audiomix}"
 LOG="${AUDIOMIX_UPDATE_LOG:-/var/lib/audiomix/update.log}"
-DONE="Audio-Mixer ist aktualisiert"
+DONE="Audio mixer updated"
 
 mkdir -p "$(dirname "$LOG")"
 if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -gt 262144 ]; then
@@ -24,30 +24,30 @@ chown "$APP_USER" "$LOG" 2>/dev/null || true
 
 echo "=== Update $(date '+%Y-%m-%d %H:%M:%S') ==="
 fail() { echo "ERROR: $*"; exit 1; }
-trap 'fail "Zeile $LINENO: $BASH_COMMAND"' ERR
+trap 'fail "line $LINENO: $BASH_COMMAND"' ERR
 as_app() { runuser -u "$APP_USER" -- "$@"; }
 
-[ -d "$APP/.git" ] || fail "$APP ist keine Git-Kopie"
+[ -d "$APP/.git" ] || fail "$APP is not a git checkout"
 
 before="$(as_app git -C "$APP" rev-parse HEAD)"
-as_app git -C "$APP" fetch --quiet origin main || fail "git fetch fehlgeschlagen - Internet?"
+as_app git -C "$APP" fetch --quiet origin main || fail "git fetch failed - internet connection?"
 as_app git -C "$APP" reset --hard --quiet origin/main
 after="$(as_app git -C "$APP" rev-parse HEAD)"
 echo "Version: ${before:0:7} -> ${after:0:7}"
 
 rollback() {
-    echo "zurück auf ${before:0:7}"
+    echo "back to ${before:0:7}"
     as_app git -C "$APP" reset --hard --quiet "$before"
 }
 
 if ! "$APP/venv/bin/pip" install --quiet --disable-pip-version-check -r "$APP/backend/requirements.txt"; then
     rollback
-    fail "pip install fehlgeschlagen - alte Version bleibt"
+    fail "pip install failed - the old version stays"
 fi
 
 if ! (cd "$APP/backend" && PYTHONDONTWRITEBYTECODE=1 "$APP/venv/bin/python" -m tests.test_mixer); then
     rollback
-    fail "Tests der neuen Version fehlgeschlagen - alte Version bleibt"
+    fail "tests of the new version failed - the old version stays"
 fi
 
 "$APP/deploy/install.sh" --system-files

@@ -303,7 +303,7 @@ def test_audio_manager_sources():
     assert am._open(sd)
     usb, main = made
     assert usb.kw["device"] == 2 and usb.kw["channels"] == 2 and main.kw["device"] == (1, 1)
-    assert info["src_status"] == ["ok", "ok", "ok", "Gerät fehlt"], info["src_status"]
+    assert info["src_status"] == ["ok", "ok", "ok", "device missing"], info["src_status"]
     assert [d["name"] for d in info["devices"]] == ["USB Audio CODEC: Audio"]
     t = np.arange(N * 40) / FS
     uin = np.zeros((len(t), 2), np.float32)
@@ -354,7 +354,7 @@ def test_system_info_and_update_check():
     system.ROOT, system.UPDATE_HELPER, system.UPDATE_STATE = clone, helper, os.path.join(tmp, "st.json")
     try:
         u = system.Updater()
-        assert u.available() == (False, "Update-Helfer fehlt (mit deploy/install.sh installieren)")
+        assert u.available() == (False, "update helper missing (install with deploy/install.sh)")
         open(helper, "w").close()
         assert u.available()[0]
         u.check()
@@ -365,7 +365,7 @@ def test_system_info_and_update_check():
         assert not system.Updater().available()[0]
     finally:
         system.ROOT, system.UPDATE_HELPER, system.UPDATE_STATE = old
-    assert system.power("rm -rf") == (False, "unbekannte Aktion")
+    assert system.power("reboot!") == (False, "unknown action")
 
 
 def test_sim_and_speed():

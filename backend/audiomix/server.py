@@ -175,7 +175,7 @@ class App:
             action = msg.get("action")
             if action in ("reboot", "poweroff"):
                 await self.broadcast({"type": "notice", "ok": True,
-                                      "message": "Neustart ..." if action == "reboot" else "Ausschalten ..."})
+                                      "message": "Rebooting ..." if action == "reboot" else "Shutting down ..."})
                 ok, message = await asyncio.to_thread(power, action)
                 await self.broadcast({"type": "notice", "ok": ok, "message": message})
         elif t == "set":
@@ -259,9 +259,9 @@ class App:
                     await self.set_tx(ch, q.get("on", ["1"])[0].lower() in truthy)
                 body = {"ok": True, "tx": list(self.mixer.tx), "timeout": self.mixer.tx_timeout}
             else:
-                code, body = 404, {"error": "unbekannt"}
+                code, body = 404, {"error": "unknown"}
         except (KeyError, ValueError, IndexError):
-            code, body = 400, {"error": "ch=1..4 und on=0/1 oder all=0,0,0,0 angeben"}
+            code, body = 400, {"error": "give ch=1..4 and on=0/1, or all=0,0,0,0"}
         data = json.dumps(body).encode()
         writer.write((f"HTTP/1.1 {code} {'OK' if code == 200 else 'Error'}\r\nContent-Type: application/json\r\n"
                       f"Content-Length: {len(data)}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n").encode()

@@ -79,8 +79,8 @@ class AudioManager:
         self.sig = None
         self.reopen = False
         self.last_cb = 0.0
-        info.update({"mode": "nodevice", "device": f"kein Gerät '{args.device}'", "fs": FS, "block": args.block,
-                     "outputs": [], "main": None, "devices": [], "src_status": ["kein Interface"] * NCH, "rev": 0})
+        info.update({"mode": "nodevice", "device": f"no device '{args.device}'", "fs": FS, "block": args.block,
+                     "outputs": [], "main": None, "devices": [], "src_status": ["no interface"] * NCH, "rev": 0})
 
     def request_rescan(self):
         self.reopen = True
@@ -100,7 +100,7 @@ class AudioManager:
         if dev is None:
             self._set_info(devices=[{"name": dev_name(d), "inputs": int(d["max_input_channels"])}
                                     for d in devlist if d["max_input_channels"] > 0],
-                           main=None, src_status=["kein Interface"] * NCH)
+                           main=None, src_status=["no interface"] * NCH)
             return False
         dinfo = devlist[dev]
         max_in, max_out = int(dinfo["max_input_channels"]), int(dinfo["max_output_channels"])
@@ -113,7 +113,7 @@ class AudioManager:
                     main_cols[k] = sr["in"] - 1
                     status[k] = "ok"
                 else:
-                    status[k] = f"Interface hat nur {max_in} Eingänge"
+                    status[k] = f"interface has only {max_in} inputs"
         in_ch = max([c + 1 for c in main_cols] + [1])
 
         # Zusätzliche Geräte (USB-Funkgeräte): eigener Stream, Ausgleich über SourceRing
@@ -123,7 +123,7 @@ class AudioManager:
             users = [k for k, sr in enumerate(srcs) if sr["dev"] == name]
             if idx is None or idx == dev:
                 for k in users:
-                    status[k] = "Gerät fehlt"
+                    status[k] = "device missing"
                 continue
             di = devlist[idx]
             nin = int(di["max_input_channels"])
@@ -139,7 +139,7 @@ class AudioManager:
             except Exception as e:
                 log.warning("Quelle '%s' lässt sich nicht öffnen: %s", name, e)
                 for k in users:
-                    status[k] = "lässt sich nicht öffnen (48 kHz?)"
+                    status[k] = "cannot be opened (48 kHz?)"
                 continue
             self.extra[name] = (es, ring)
             log.info("Quelle: %s (%d Eingänge) für Kanal %s", di["name"], want, [k + 1 for k in users])
@@ -148,7 +148,7 @@ class AudioManager:
                     extra_cols[k] = (ring, srcs[k]["in"] - 1)
                     status[k] = "ok"
                 else:
-                    status[k] = f"Gerät hat nur {nin} Eingänge"
+                    status[k] = f"device has only {nin} inputs"
 
         # Ausgänge: [L, R] Lautsprecher, [L, R] Kopfhörer; 0 oder zu hoch = nicht belegt
         outmap = [c if 0 < c <= max_out else 0 for c in self.args.speaker + self.args.phones]
@@ -217,7 +217,7 @@ class AudioManager:
             st = list(self.info["src_status"])
             for k, c in enumerate(self.mixer.state["ch"]):
                 if c["src"]["dev"] in bad and st[k] == "ok":
-                    st[k] = "Gerät getrennt (NEU SUCHEN)"
+                    st[k] = "device disconnected (RESCAN)"
             if st != self.info["src_status"]:
                 log.warning("Quelle getrennt: %s", bad)
                 self._set_info(src_status=st)
@@ -227,7 +227,7 @@ class AudioManager:
             import sounddevice as sd
         except Exception as e:  # PortAudio fehlt
             log.error("sounddevice/PortAudio nicht verfügbar: %s", e)
-            self._set_info(mode="nodevice", device="PortAudio fehlt")
+            self._set_info(mode="nodevice", device="PortAudio missing")
             return
         warned = False
         while True:
@@ -245,7 +245,7 @@ class AudioManager:
                     log.warning("Kein Audiogerät '%s' gefunden - Oberfläche läuft, suche alle 5 s weiter",
                                 self.args.device)
                     warned = True
-                    self._set_info(mode="nodevice", device=f"kein Gerät '{self.args.device}'")
+                    self._set_info(mode="nodevice", device=f"no device '{self.args.device}'")
             elif self.reopen or src_signature(self.mixer.state) != self.sig:
                 log.info("Quellen geändert oder neu suchen - Geräte werden neu geöffnet")
                 self._close()
@@ -253,7 +253,7 @@ class AudioManager:
             elif not self.stream.active or time.monotonic() - self.last_cb > 3.0:
                 log.warning("Audiogerät weg oder hängt - wird neu geöffnet")
                 self._close()
-                self._set_info(mode="nodevice", device=f"kein Gerät '{self.args.device}'")
+                self._set_info(mode="nodevice", device=f"no device '{self.args.device}'")
                 continue
             else:
                 self._check_extra()
@@ -276,10 +276,10 @@ class SimManager:
     def __init__(self, mixer, args, info):
         from .simsource import ShackSim
         self.mixer, self.args, self.info, self.sim = mixer, args, info, ShackSim()
-        info.update({"mode": "sim", "device": "Simulation", "fs": FS, "block": args.block, "outputs": ["spk", "phones"],
-                     "main": {"name": "UMC404HD (Simulation)", "inputs": 4},
-                     "devices": [{"name": "USB Audio CODEC (Simulation)", "inputs": 2}],
-                     "src_status": ["ok (Simulation)"] * NCH, "rev": 1})
+        info.update({"mode": "sim", "device": "simulation", "fs": FS, "block": args.block, "outputs": ["spk", "phones"],
+                     "main": {"name": "UMC404HD (simulation)", "inputs": 4},
+                     "devices": [{"name": "USB Audio CODEC (simulation)", "inputs": 2}],
+                     "src_status": ["ok (simulation)"] * NCH, "rev": 1})
 
     def request_rescan(self):
         self.info["rev"] += 1
