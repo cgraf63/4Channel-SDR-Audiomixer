@@ -115,13 +115,14 @@ async def ws_read(reader):
 
 
 class App:
-    def __init__(self, mixer, store, webroot, info, rescan=None):
+    def __init__(self, mixer, store, webroot, info, rescan=None, remote="off"):
         self.mixer = mixer
         self.rescan = rescan
         self.store = store
         self.webroot = os.path.abspath(webroot)
         self.info = info
         self.clients = set()
+        self.remote = remote   # Remote-Pult über USB: "auto", "off" oder Gerätepfad
         self._save_task = None
         self.sysinfo = SysInfo()
         self.updater = Updater()
@@ -168,6 +169,8 @@ class App:
             if not client.lite:
                 await client.send(self.sysinfo.read())
                 await client.send(self.updater.status())
+        elif t == "ping":                      # Lebenszeichen des USB-Pults
+            await client.send({"type": "pong"})
         elif t == "update_status":
             await client.send(self.updater.status())
         elif t == "update_check":
@@ -363,5 +366,8 @@ class App:
         srv = await asyncio.start_server(self.handle, host, port)
         log.info("Web-Oberfläche: http://%s:%d/", host if host != "0.0.0.0" else "<pi-adresse>", port)
         asyncio.create_task(self.ticker())
+        if self.remote not in (None, "", "off"):
+            from .remote import RemoteLink
+            asyncio.create_task(RemoteLink(self, self.remote).run())
         async with srv:
             await srv.serve_forever()

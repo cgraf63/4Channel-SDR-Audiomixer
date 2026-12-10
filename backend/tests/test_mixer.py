@@ -266,6 +266,85 @@ def test_lite_client():
     asyncio.run(main())
 
 
+def test_usb_remote():
+    """Remote-Pult über USB (serielle Zeilen, hier über ein pty)."""
+    import asyncio
+    import json
+    import os
+    import pty
+    import tempfile
+    from audiomix import remote
+    from audiomix.server import App, Store
+
+    remote.HELLO_WAIT = 1.0
+    remote.RX_TIMEOUT = 1.5
+    remote.SCAN_EVERY = 0.2
+    remote.RETRY_AFTER = 0.5
+
+    async def lines(fd, secs):
+        out, buf = [], b""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + secs
+        while loop.time() < end:
+            try:
+                buf += os.read(fd, 65536)
+            except BlockingIOError:
+                await asyncio.sleep(0.02)
+                continue
+            while b"\n" in buf:
+                ln, buf = buf.split(b"\n", 1)
+                out.append(json.loads(ln))
+        return out
+
+    async def main():
+        tmp = tempfile.mkdtemp()
+        m = Mixer(flat_state())
+        app = App(m, Store(os.path.join(tmp, "s.json")), tmp, {"mode": "sim"})
+        master, slave = pty.openpty()
+        os.set_blocking(master, False)
+        path = os.ttyname(slave)
+        task = asyncio.create_task(remote.RemoteLink(app, path).run())
+        await asyncio.sleep(0.5)
+        # Vor dem hello schreibt der Mixer nichts, Log-Zeilen werden ignoriert
+        os.write(master, b"AUDIOMIX Remote Console v0.2.0\n[link] boot\n")
+        assert await lines(master, 0.5) == []
+        assert not app.clients
+        os.write(master, b'{"type":"hello","lite":true,"fw":"0.2.0"}\n')
+        got = await lines(master, 0.8)
+        assert got and got[0]["type"] == "state", got
+        assert len(app.clients) == 1
+        # Pult -> Mixer
+        os.write(master, b'{"type":"set","path":"ch.1.vol","value":-7.5}\n{"type":"set","path":"ch.3.mute","value":true}\n')
+        await asyncio.sleep(0.3)
+        assert app.store.current["ch"][1]["vol"] == -7.5
+        assert app.store.current["ch"][3]["mute"] is True
+        # Weboberfläche -> Pult (nur set, keine Pegel/Spektren)
+        class Fake:
+            alive, hello, lite = True, True, False
+            async def send(self, obj):
+                pass
+        await app.on_message(Fake(), {"type": "set", "path": "ch.0.mute", "value": True})
+        os.write(master, b'{"type":"ping"}\n')
+        got = await lines(master, 0.5)
+        assert {"type": "set", "path": "ch.0.mute", "value": True} in got, got
+        assert {"type": "pong"} in got
+        assert not {"meters", "spectrum", "sys"} & {x["type"] for x in got}
+        # Pult stumm: nach RX_TIMEOUT wieder abgemeldet
+        await asyncio.sleep(2.0)
+        assert not app.clients
+        task.cancel()
+        os.close(master)
+        os.close(slave)
+    asyncio.run(main())
+
+
+def test_usb_remote_candidates():
+    from audiomix import remote
+    assert remote.candidates("off") == []
+    assert remote.candidates("/dev/ttyXYZ") == ["/dev/ttyXYZ"]
+    assert isinstance(remote.candidates("auto"), list)   # ohne Pult am Rechner: leer
+
+
 def test_master_outputs():
     s = flat_state()
     s["master"].update(spk_on=False, phones=-6.0)

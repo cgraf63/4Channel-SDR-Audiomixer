@@ -145,10 +145,15 @@ The backend is a single Python program. The audio chain uses numpy/scipy, web se
 | `audiomix/__main__.py` | start, main interface and USB sources, routing of inputs and outputs |
 | `audiomix/usbsrc.py` | buffer with clock compensation for USB sources |
 | `audiomix/system.py` | CPU, RAM, temperature, undervoltage, software update, reboot/shutdown |
+| `audiomix/remote.py` | [remote console](https://github.com/cgraf63/AudioMixer-RemoteConsole) over USB: same JSON messages as the WebSocket, one per line |
 | `audiomix/simsource.py` | test signals: SSB, CW (Morse with QSB), FT8-like 8-FSK, SSB with carrier |
-| `tests/test_mixer.py` | offline tests: limiter, pan, bandpass, notch, AGC, mute/solo/TX (incl. timeout and HTTP interface), outputs, input validation, clock compensation ±150 ppm, device handling with a simulated interface, system values and update check |
+| `tests/test_mixer.py` | offline tests: limiter, pan, bandpass, notch, AGC, mute/solo/TX (incl. timeout and HTTP interface), outputs, input validation, clock compensation ±150 ppm, lite WebSocket and USB remote console, device handling with a simulated interface, system values and update check |
 
 Block size `auto`: 256 samples on Pi 4/5 (5.3 ms), 512 on Zero 2 W/Pi 3. A few milliseconds of latency do not matter for receive audio, and there is plenty of headroom against dropouts.
+
+### Remote console over USB
+
+The [AUDIOMIX Remote Console](https://github.com/cgraf63/AudioMixer-RemoteConsole) (faders, pan pots, mute buttons on an ESP32-S3) plugs into a USB port of the mixer Pi, which also powers it; no WiFi needed. With `--remote auto` (default) the mixer looks every 3 seconds for the console's serial chip (WCH CH343, USB ID `1a86:55d3`). It writes nothing to a port until the console has said `hello`, so other serial devices such as transceiver CAT ports stay untouched. If another device with the same chip is connected to this Pi, give the console's port explicitly (`--remote /dev/serial/by-id/…`), or `--remote off` to switch it off. The service user needs the `dialout` group; install and update set it.
 
 Code comments and log messages of the backend are in German.
 
@@ -216,6 +221,7 @@ python3 -m tests.test_mixer                     # offline tests
 - [x] Setup: name, color and source per channel, USB transceivers with clock compensation
 - [x] Mute while transmitting: TX-MUTE off/own/any, heartbeat, reports from SHACK-SERVER (integrated in SHACK-SERVER)
 - [x] Quick start (PDF, English and German)
+- [x] Remote console: lite WebSocket mode, USB link (console in a separate repo)
 - [ ] Clarify: fixed level on ACC1 of the RGO One, which jack on the FTX-1
 - [ ] Check: Bluetooth receive (FTX-1 with BU-6, Xiegu X6100) as another source
 - [ ] Test on the Pi with the UMC404HD and the four transceivers, fine-tune the presets

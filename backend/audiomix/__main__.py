@@ -318,6 +318,8 @@ def main():
     ap.add_argument("--state", default=os.path.expanduser("~/.config/audiomix/state.json"))
     ap.add_argument("--web", default=os.environ.get("AUDIOMIX_WEB", os.path.join(HERE, "..", "..", "web")))
     ap.add_argument("--simulate", action="store_true", help="ohne Soundkarte mit synthetischen Funksignalen laufen")
+    ap.add_argument("--remote", default="auto",
+                    help="Remote-Pult über USB: 'auto' (sucht das ESP32-S3-Pult), 'off' oder Gerätepfad")
     ap.add_argument("--list-devices", action="store_true")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
@@ -336,7 +338,7 @@ def main():
     mixer.process(np.zeros((args.block, NCH), dtype=np.float32))  # Filter vorbereiten
     info = {}
     stream = (SimManager if args.simulate else AudioManager)(mixer, args, info).start()
-    app = App(mixer, store, args.web, info, rescan=stream.request_rescan)
+    app = App(mixer, store, args.web, info, rescan=stream.request_rescan, remote=args.remote)
     try:
         asyncio.run(app.serve(args.host, args.port))
     except KeyboardInterrupt:

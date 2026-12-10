@@ -3,6 +3,7 @@
 #   --speaker  outputs L,R for the speakers (UMC404HD: 1,2), 0,0 = none
 #   --phones   outputs L,R for the headphones (UMC404HD: 3,4), 0,0 = none
 #   --block    auto = 256 on Pi 4/5, 512 on Zero 2 W / Pi 3
+#   --remote   remote console over USB: auto (default, looks for the ESP32-S3 console), off, or a device path
 # Names, colors and sources of the channels (interface input or USB transceiver)
 # are set in the web interface under SETUP.
 AUDIOMIX_ARGS=--device UMC404 --speaker 1,2 --phones 3,4 --block auto --port 8080 --state /var/lib/audiomix/state.json

@@ -31,6 +31,8 @@ system_files() {
     install -m 644 "$APP/deploy/audiomix.service" /etc/systemd/system/audiomix.service
     install -m 644 "$APP/deploy/audiomix-update.service" /etc/systemd/system/audiomix-update.service
     install -m 755 "$APP/deploy/audiomix-update" /usr/local/sbin/audiomix-update
+    # Remote-Pult über USB braucht Zugriff auf serielle Ports (auch bei Updates nachziehen)
+    if id "$APP_USER" >/dev/null 2>&1; then usermod -aG dialout "$APP_USER"; fi
     install -m 440 "$APP/deploy/sudoers-audiomix" /etc/sudoers.d/010_audiomix.new
     if visudo -cf /etc/sudoers.d/010_audiomix.new >/dev/null; then
         mv -f /etc/sudoers.d/010_audiomix.new /etc/sudoers.d/010_audiomix
@@ -57,7 +59,7 @@ apt-get install -y --no-install-recommends \
 step "Benutzer $APP_USER (Gruppen audio, video)"
 id "$APP_USER" >/dev/null 2>&1 || useradd --system --home /var/lib/audiomix --shell /usr/sbin/nologin \
     --comment "SHACK AUDIO MIXER" "$APP_USER"
-usermod -aG audio,video "$APP_USER"
+usermod -aG audio,video,dialout "$APP_USER"   # dialout: Remote-Pult über USB
 install -d -o "$APP_USER" -g "$APP_USER" /var/lib/audiomix
 
 step "Code nach $APP (Git-Kopie)"
