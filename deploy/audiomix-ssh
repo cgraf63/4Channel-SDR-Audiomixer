@@ -16,16 +16,26 @@ set -u
 umask 077
 
 admin_user() {
-    # erster Benutzer (UID 1000-59999) in der Gruppe sudo, sonst leer
+    # erster Benutzer (UID 1000-59999) in der Gruppe sudo, der sich anmelden
+    # kann, sonst leer. Raspberry Pi OS bringt "pi" mit gesperrtem Passwort mit
+    # (wird beim ersten Start umbenannt) - der zählt nicht.
     local u
     for u in $(getent group sudo | cut -d: -f4 | tr ',' ' '); do
-        local uid
+        local uid pw
         uid="$(id -u "$u" 2>/dev/null || echo 0)"
-        if [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] && [ "$u" != "audiomix" ]; then
-            echo "$u"
-            return
-        fi
+        [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] && [ "$u" != "audiomix" ] || continue
+        pw="$(getent shadow "$u" | cut -d: -f2)"
+        case "$pw" in ""|"!"*|"*"*) continue ;; esac
+        echo "$u"
+        return
     done
+}
+
+finish_first_boot() {
+    # Raspberry Pi OS: Hinweis "SSH may not work until a valid user has been
+    # set up" und die Umbenennungs-Abfrage auf dem Bildschirm sind erledigt
+    rm -f /etc/ssh/sshd_config.d/rename_user.conf
+    systemctl disable userconfig.service >/dev/null 2>&1 || true
 }
 
 ssh_unit() {
@@ -52,6 +62,7 @@ start_ssh() {
     unit="$(ssh_unit)"
     systemctl enable "$unit" >/dev/null 2>&1 || true
     systemctl start --no-block "$unit" >/dev/null 2>&1 || true
+    systemctl reload-or-restart --no-block "$unit" >/dev/null 2>&1 || true
     sleep 2
 }
 
@@ -90,6 +101,7 @@ case "${1:-}" in
         done
         printf '%s:%s\n' "$user" "$password" | chpasswd || exit 1
         unset password
+        finish_first_boot
         start_ssh
         status
         ;;
