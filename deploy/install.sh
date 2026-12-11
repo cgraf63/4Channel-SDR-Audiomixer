@@ -31,6 +31,7 @@ system_files() {
     install -m 644 "$APP/deploy/audiomix.service" /etc/systemd/system/audiomix.service
     install -m 644 "$APP/deploy/audiomix-update.service" /etc/systemd/system/audiomix-update.service
     install -m 755 "$APP/deploy/audiomix-update" /usr/local/sbin/audiomix-update
+    install -m 755 "$APP/deploy/audiomix-ssh" /usr/local/sbin/audiomix-ssh
     # Remote-Pult über USB braucht Zugriff auf serielle Ports (auch bei Updates nachziehen)
     if id "$APP_USER" >/dev/null 2>&1; then usermod -aG dialout "$APP_USER"; fi
     install -m 440 "$APP/deploy/sudoers-audiomix" /etc/sudoers.d/010_audiomix.new

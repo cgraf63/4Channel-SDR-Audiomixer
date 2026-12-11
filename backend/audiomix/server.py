@@ -20,7 +20,7 @@ import struct
 import urllib.parse
 
 from .dsp import MODES, NCH, apply_set, sanitize_state
-from .system import SysInfo, Updater, power, version_info
+from .system import SshAccess, SysInfo, Updater, power, version_info
 
 log = logging.getLogger("audiomix.server")
 WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -126,6 +126,7 @@ class App:
         self._save_task = None
         self.sysinfo = SysInfo()
         self.updater = Updater()
+        self.ssh = SshAccess()
         self.info["version"] = version_info()
         mixer.set_state(store.current)
 
@@ -169,6 +170,18 @@ class App:
             if not client.lite:
                 await client.send(self.sysinfo.read())
                 await client.send(self.updater.status())
+                await client.send(await asyncio.to_thread(self.ssh.status))
+        elif t == "ssh_status":
+            await client.send(await asyncio.to_thread(self.ssh.status))
+        elif t == "ssh_setup":
+            ok, message = await asyncio.to_thread(self.ssh.setup, msg.get("user"), msg.get("password"))
+            log.info("SSH-Zugang einrichten (%s): %s", msg.get("user"), "ok" if ok else message)
+            await client.send({"type": "notice", "ok": ok, "message": message})
+            await self.broadcast(await asyncio.to_thread(self.ssh.status), heavy=True)
+        elif t == "ssh_enable":
+            ok, message = await asyncio.to_thread(self.ssh.enable)
+            await client.send({"type": "notice", "ok": ok, "message": message})
+            await self.broadcast(await asyncio.to_thread(self.ssh.status), heavy=True)
         elif t == "ping":                      # Lebenszeichen des USB-Pults
             await client.send({"type": "pong"})
         elif t == "update_status":

@@ -6,10 +6,13 @@
            das git reset, Dateien, Tests und den Neustart erledigt.
            Protokoll: /var/lib/audiomix/update.log
   Power:   sudo -n systemctl reboot | poweroff (sudo-Regel aus deploy/)
+  SSH:     Service-Zugang einrichten über /usr/local/sbin/audiomix-ssh (root,
+           nur solange noch kein Benutzer mit sudo existiert)
 """
 import json
 import os
 import re
+import socket
 import subprocess
 import time
 
@@ -202,6 +205,56 @@ class Updater:
             return False, err or "could not start the update (sudo rule?)"
         self._write_state({"startedAt": time.time(), "lastRun": self._state().get("lastRun")})
         return True, "update started - the audio mixer restarts afterwards"
+
+
+SSH_HELPER = os.environ.get("AUDIOMIX_SSH_HELPER", "/usr/local/sbin/audiomix-ssh")
+USER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,30}$")
+
+
+class SshAccess:
+    """Service-Zugang (SSH) aus der Weboberfläche: Benutzer anlegen, SSH ein."""
+
+    def _call(self, *args, stdin=None):
+        if not os.path.exists(SSH_HELPER):
+            return 1, "", "only on the Pi with the installed mixer"
+        cmd = [SSH_HELPER, *args]
+        if os.geteuid() != 0 and not os.environ.get("AUDIOMIX_SSH_NOSUDO"):
+            cmd = ["sudo", "-n", *cmd]
+        try:
+            r = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=60)
+            return r.returncode, r.stdout.strip(), r.stderr.strip()
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return 1, "", str(e)
+
+    def status(self):
+        host = socket.gethostname() + ".local"
+        code, out, err = self._call("status")
+        if code != 0:
+            return {"type": "ssh", "available": False, "reason": err or "status not available", "host": host}
+        try:
+            st = json.loads(out.splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"type": "ssh", "available": False, "reason": "unexpected answer", "host": host}
+        return {"type": "ssh", "available": True, "configured": bool(st.get("configured")),
+                "user": str(st.get("user") or ""), "active": bool(st.get("active")), "host": host}
+
+    def setup(self, user, password):
+        user = str(user or "").strip()
+        password = str(password or "")
+        if not USER_RE.match(user) or user in ("audiomix", "root"):
+            return False, "invalid user name (lower case letters, digits, - and _)"
+        if len(password) < 8 or "\n" in password or "\r" in password:
+            return False, "password too short (at least 8 characters)"
+        code, _, err = self._call("setup", user, stdin=password + "\n")
+        if code != 0:
+            return False, err or "could not set up the access (sudo rule?)"
+        return True, f"SSH is on - log in with ssh {user}@{socket.gethostname()}.local"
+
+    def enable(self):
+        code, _, err = self._call("enable")
+        if code != 0:
+            return False, err or "could not switch SSH on"
+        return True, "SSH is on"
 
 
 def power(action):

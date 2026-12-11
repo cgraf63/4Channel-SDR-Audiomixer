@@ -345,6 +345,79 @@ def test_usb_remote_candidates():
     assert isinstance(remote.candidates("auto"), list)   # ohne Pult am Rechner: leer
 
 
+def test_ssh_access():
+    """SSH-Zugang aus der Weboberfläche (mit nachgebautem Hilfsprogramm)."""
+    import asyncio
+    import os
+    import tempfile
+    from audiomix import system
+    from audiomix.server import App, Store
+
+    tmp = tempfile.mkdtemp()
+    helper = os.path.join(tmp, "audiomix-ssh")
+    flag = os.path.join(tmp, "configured")
+    pwfile = os.path.join(tmp, "pw")
+    with open(helper, "w") as f:
+        f.write(f"""#!/bin/bash
+case "$1" in
+  status) if [ -f {flag} ]; then echo '{{"configured":true,"user":"'$(cat {flag})'","active":true}}';
+          else echo '{{"configured":false,"user":"","active":false}}'; fi ;;
+  setup) [ -f {flag} ] && {{ echo "access already set up" >&2; exit 3; }}
+         IFS= read -r pw; printf %s "$pw" > {pwfile}; echo "$2" > {flag}; echo ok ;;
+  enable) [ -f {flag} ] || exit 3; echo ok ;;
+esac
+""")
+    os.chmod(helper, 0o755)
+    old = system.SSH_HELPER
+    system.SSH_HELPER = helper
+    os.environ["AUDIOMIX_SSH_NOSUDO"] = "1"
+    try:
+        ssh = system.SshAccess()
+        st = ssh.status()
+        assert st["available"] and not st["configured"] and not st["active"]
+        assert ssh.setup("Admin", "longenough")[0] is False         # Grossbuchstaben
+        assert ssh.setup("root", "longenough")[0] is False
+        assert ssh.setup("audiomix", "longenough")[0] is False
+        assert ssh.setup("admin", "short")[0] is False
+        assert ssh.setup("admin", "two\nlines!")[0] is False
+        assert ssh.enable()[0] is False                             # noch kein Benutzer
+        ok, msg = ssh.setup("admin", "geheim: 123 äö")
+        assert ok, msg
+        assert open(pwfile).read() == "geheim: 123 äö"             # Passwort über stdin, nicht als Argument
+        st = ssh.status()
+        assert st["configured"] and st["user"] == "admin" and st["active"]
+        ok, msg = ssh.setup("hacker", "anotherpass")                # nur einmal
+        assert not ok and "already" in msg
+
+        # über die Server-Nachrichten
+        m = Mixer(flat_state())
+        app = App(m, Store(os.path.join(tmp, "s.json")), tmp, {"mode": "sim"})
+        sent = []
+
+        class C:
+            alive, hello, lite = True, True, False
+            async def send(self, obj):
+                sent.append(obj)
+        asyncio.run(app.on_message(C(), {"type": "ssh_status"}))
+        assert sent[-1]["type"] == "ssh" and sent[-1]["configured"]
+        sent.clear()
+        asyncio.run(app.on_message(C(), {"type": "ssh_setup", "user": "x", "password": "12345678"}))
+        notice = [x for x in sent if x["type"] == "notice"][0]
+        assert notice["ok"] is False
+        assert "12345678" not in str(sent)                          # Passwort geht nie zurück
+    finally:
+        system.SSH_HELPER = old
+        os.environ.pop("AUDIOMIX_SSH_NOSUDO", None)
+
+    # ohne Hilfsprogramm (Entwicklungsrechner): sauber "nicht verfügbar"
+    system.SSH_HELPER = os.path.join(tmp, "fehlt")
+    try:
+        st = system.SshAccess().status()
+        assert st["available"] is False and st["reason"]
+    finally:
+        system.SSH_HELPER = old
+
+
 def test_master_outputs():
     s = flat_state()
     s["master"].update(spk_on=False, phones=-6.0)

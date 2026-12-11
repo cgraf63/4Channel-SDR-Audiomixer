@@ -1,0 +1,100 @@
+#!/bin/bash
+#
+# SHACK AUDIO MIXER: Service-Zugang (SSH) aus der Weboberfläche einrichten.
+# Läuft als root über die sudo-Regel aus deploy/sudoers-audiomix.
+#
+#   audiomix-ssh status         eine Zeile JSON: configured, user, active
+#   audiomix-ssh setup <user>   Passwort auf stdin (eine Zeile). Legt den Benutzer
+#                               mit sudo an und schaltet SSH ein.
+#   audiomix-ssh enable         schaltet nur SSH ein (Benutzer gibt es schon)
+#
+# "setup" geht nur, solange es noch keinen Benutzer mit sudo-Rechten gibt.
+# So kann niemand im Netz über die Weboberfläche einen bestehenden Zugang
+# übernehmen. Das Passwort ändert man danach per SSH mit "passwd".
+#
+set -u
+umask 077
+
+admin_user() {
+    # erster Benutzer (UID 1000-59999) in der Gruppe sudo, sonst leer
+    local u
+    for u in $(getent group sudo | cut -d: -f4 | tr ',' ' '); do
+        local uid
+        uid="$(id -u "$u" 2>/dev/null || echo 0)"
+        if [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] && [ "$u" != "audiomix" ]; then
+            echo "$u"
+            return
+        fi
+    done
+}
+
+ssh_unit() {
+    if systemctl cat ssh.service >/dev/null 2>&1; then echo ssh; else echo sshd; fi
+}
+
+ssh_active() {
+    systemctl is-active --quiet "$(ssh_unit)" 2>/dev/null && echo true || echo false
+}
+
+status() {
+    local u
+    u="$(admin_user)"
+    if [ -n "$u" ]; then
+        printf '{"configured":true,"user":"%s","active":%s}\n' "$u" "$(ssh_active)"
+    else
+        printf '{"configured":false,"user":"","active":%s}\n' "$(ssh_active)"
+    fi
+}
+
+start_ssh() {
+    ssh-keygen -A >/dev/null 2>&1 || true        # fehlende Host-Schlüssel erzeugen
+    local unit
+    unit="$(ssh_unit)"
+    systemctl enable "$unit" >/dev/null 2>&1 || true
+    systemctl start --no-block "$unit" >/dev/null 2>&1 || true
+    sleep 2
+}
+
+case "${1:-}" in
+    status)
+        status
+        ;;
+    enable)
+        if [ -z "$(admin_user)" ]; then
+            echo "no user with sudo rights yet - set up the access first" >&2
+            exit 3
+        fi
+        start_ssh
+        status
+        ;;
+    setup)
+        user="${2:-}"
+        if ! [[ "$user" =~ ^[a-z][a-z0-9_-]{0,30}$ ]] || [ "$user" = "audiomix" ] || [ "$user" = "root" ]; then
+            echo "invalid user name" >&2
+            exit 2
+        fi
+        if [ -n "$(admin_user)" ]; then
+            echo "access already set up (user $(admin_user)) - change the password with passwd over SSH" >&2
+            exit 3
+        fi
+        IFS= read -r password || true
+        if [ ${#password} -lt 8 ]; then
+            echo "password too short (at least 8 characters)" >&2
+            exit 2
+        fi
+        if ! id "$user" >/dev/null 2>&1; then
+            useradd --create-home --shell /bin/bash --comment "AUDIOMIX service access" "$user" || exit 1
+        fi
+        for group in sudo adm dialout audio video plugdev netdev; do
+            getent group "$group" >/dev/null && usermod -aG "$group" "$user"
+        done
+        printf '%s:%s\n' "$user" "$password" | chpasswd || exit 1
+        unset password
+        start_ssh
+        status
+        ;;
+    *)
+        echo "usage: audiomix-ssh status | setup <user> | enable" >&2
+        exit 2
+        ;;
+esac

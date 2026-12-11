@@ -208,6 +208,13 @@ input[type=range].pan::-moz-range-progress{background:var(--track)}
 .btn:disabled{opacity:.35;cursor:not-allowed}
 .ulog{margin:10px 0 0;max-height:140px;overflow:auto;font-size:11px;line-height:1.45;color:var(--mute);background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:8px;padding:8px 10px;white-space:pre-wrap}
 .pwr .note{margin-top:10px;font-size:11.5px;color:var(--mute)}
+.ssh{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line)}
+.ssh .updhead label{display:block;font-family:var(--disp);font-size:10px;letter-spacing:.16em;color:var(--mute)}
+#sshForm{display:grid;gap:8px;margin-top:10px}
+#sshForm[hidden]{display:none}
+#sshForm input{width:100%;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:13px}
+#sshForm input:focus{outline:none;border-color:var(--lime)}
+.ssh .note code{color:var(--lime);font-family:var(--mono);user-select:all}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;transition:all .3s;
   background:var(--panel2);border:1px solid var(--lime);color:var(--text);padding:12px 18px;border-radius:10px;font-size:13px;z-index:10;max-width:90vw}
 #toast.show{opacity:1;transform:translateX(-50%)} #toast.bad{border-color:var(--red)}
@@ -312,6 +319,17 @@ input[type=range].pan::-moz-range-progress{background:var(--track)}
         <label>RASPBERRY PI</label><span class="ssub" id="sUp">Uptime –</span>
         <div class="btnrow col"><button class="btn" id="pReboot">REBOOT</button><button class="btn danger" id="pOff">SHUT DOWN</button></div>
         <div class="note">Always shut down before unplugging – otherwise the SD card can get damaged.</div>
+        <div class="ssh">
+          <div class="updhead"><label>SERVICE ACCESS (SSH)</label><span id="sshState">–</span></div>
+          <div id="sshForm" hidden>
+            <input id="sshUser" type="text" value="admin" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="user name">
+            <input id="sshPw" type="password" placeholder="password (min. 8 characters)" autocomplete="new-password" aria-label="password">
+            <input id="sshPw2" type="password" placeholder="repeat password" autocomplete="new-password" aria-label="repeat password">
+            <button class="btn prim" id="sshSet">ENABLE SSH</button>
+          </div>
+          <div class="btnrow" id="sshOnRow" hidden><button class="btn" id="sshOn">SWITCH SSH ON</button></div>
+          <div class="note" id="sshNote"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -457,6 +475,7 @@ function onMsg(m){
   else if (m.type === 'sys') { sysMsg = m; renderSys(m); }
   else if (m.type === 'update') renderUpdate(m);
   else if (m.type === 'notice') toast(m.message, m.ok);
+  else if (m.type === 'ssh') renderSsh(m);
 }
 function updateSub(){
   const el = document.getElementById('procSub');
@@ -1133,6 +1152,37 @@ function arm(btn, label, armedLabel, action){
     setTimeout(() => { btn.classList.remove('armed'); btn.textContent = label; }, 4000);
   };
 }
+function renderSsh(m){
+  const st = $('sshState'), form = $('sshForm'), onRow = $('sshOnRow'), note = $('sshNote');
+  form.hidden = onRow.hidden = true; note.textContent = '';
+  if (!live || !m) { st.textContent = 'Pi only'; st.className = ''; return; }
+  if (!m.available) { st.textContent = 'not available'; st.className = 'warn'; note.textContent = m.reason || ''; return; }
+  if (!m.configured) {
+    st.textContent = m.active ? 'no login yet' : 'off'; st.className = 'warn';
+    form.hidden = false;
+    note.textContent = 'Creates a user with sudo rights and switches SSH on. Possible only once – later change the password over SSH with passwd.';
+    return;
+  }
+  if (!m.active) {
+    st.textContent = 'off'; st.className = 'warn'; onRow.hidden = false;
+    note.textContent = `User ${m.user} exists.`;
+    return;
+  }
+  st.textContent = 'on'; st.className = '';
+  note.innerHTML = 'Log in with <code></code>. Change the password over SSH with <code>passwd</code>.';
+  note.querySelector('code').textContent = `ssh ${m.user}@${m.host}`;
+}
+$('sshSet').onclick = () => {
+  if (!live) { toast('Only available on the Pi', false); return; }
+  const user = $('sshUser').value.trim(), pw = $('sshPw').value, pw2 = $('sshPw2').value;
+  if (!/^[a-z][a-z0-9_-]{0,30}$/.test(user) || user === 'audiomix' || user === 'root') { toast('User name: lower case letters, digits, - and _', false); return; }
+  if (pw.length < 8) { toast('Password: at least 8 characters', false); return; }
+  if (pw !== pw2) { toast('The two passwords differ', false); return; }
+  sendRaw({type:'ssh_setup', user, password: pw});
+  $('sshPw').value = $('sshPw2').value = '';
+  $('sshState').textContent = 'setting up …';
+};
+$('sshOn').onclick = () => sendRaw({type:'ssh_enable'});
 arm($('pReboot'), 'REBOOT', 'REALLY REBOOT?', () => sendRaw({type:'power', action:'reboot'}));
 arm($('pOff'), 'SHUT DOWN', 'REALLY SHUT DOWN?', () => sendRaw({type:'power', action:'poweroff'}));
 /* Demo: Beispielwerte, solange keine Verbindung zum Pi besteht */
@@ -1140,9 +1190,10 @@ setInterval(() => {
   if (live) return;
   const t = performance.now() / 1000;
   renderSys({cpu: 22 + 6*Math.sin(t/3), mem_used: 412, mem_total: 3796, temp: 54 + 2*Math.sin(t/20), power: null, uptime: Math.floor(t) + 7380});
-  renderUpdate({}); renderVersion();
+  renderUpdate({}); renderVersion(); renderSsh(null);
 }, 2000);
 
+renderSsh(null);
 setStatus(); connect(); resize(); requestAnimationFrame(loop);
 </script>
 </body>

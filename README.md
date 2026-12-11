@@ -90,8 +90,9 @@ The **SYSTEM** panel at the bottom of the page shows:
 - **Power supply**: if the Pi reports undervoltage, the power supply is too weak. This is the most common cause of xruns. The UMC404HD draws its power from the Pi over USB, so use a strong power supply (Pi 4: official 5.1 V / 3 A).
 - **Software update** like on SHACK-SERVER: *CHECK* fetches the list of new changes from GitHub, *UPDATE NOW* installs them, tests the new version and restarts the service. If the tests fail, the old version stays. The page then reloads by itself. Log: `/var/lib/audiomix/update.log`.
 - **Reboot and shut down**, each confirmed with a second tap. Always shut down before unplugging, it protects the SD card.
+- **Service access (SSH)**: enter a user name and password, *ENABLE SSH* creates the user with sudo rights and switches SSH on (`ssh admin@audiomix.local`). This works only as long as the Pi has no user with sudo rights yet, so nobody on the network can take over an existing access; later the password is changed over SSH with `passwd`. If a user already exists (e.g. created with the Raspberry Pi Imager), the panel only offers *SWITCH SSH ON*.
 
-For this, `/opt/audiomix` is a git checkout of this repo. A sudo rule (`deploy/sudoers-audiomix`) allows the service exactly three commands: `systemctl reboot`, `systemctl poweroff` and starting `audiomix-update.service`.
+For this, `/opt/audiomix` is a git checkout of this repo. A sudo rule (`deploy/sudoers-audiomix`) allows the service exactly these commands: `systemctl reboot`, `systemctl poweroff`, starting `audiomix-update.service` and `/usr/local/sbin/audiomix-ssh` (status, enable, setup; the helper refuses setup once a sudo user exists).
 
 ### WebSocket protocol (`/ws`, JSON)
 
@@ -108,6 +109,7 @@ Client → server
 - `{type:"hello", lite:true}`: for control surfaces such as the [remote console](https://github.com/cgraf63/AudioMixer-RemoteConsole). Only `state`, `set`, `tx` and `notice`, no meters, spectra or system values
 - `{type:"rescan"}`: rescan audio devices
 - `{type:"update_check"}`, `{type:"update_run"}`, `{type:"power", action:"reboot"|"poweroff"}`
+- `{type:"ssh_status"}`, `{type:"ssh_setup", user, password}`, `{type:"ssh_enable"}`: answered with `{type:"ssh", available, configured, user, active, host}`
 - `{type:"set", path:"ch.0.vol", value:-6}`. Paths: `master.spk|phones|spk_on|phones_on|mono|mute`, `ch.N.trim|vol|pan|mute|solo|txmute|name|mode|color`, `ch.N.src.dev|in` (empty dev = interface), `ch.N.bp.on|lo|hi`, `ch.N.notch.on|f|q`, `ch.N.agc.on|target|maxgain|thr|speed` (N = 0…3)
 - `{type:"tx", ch:0, on:true}`
 
@@ -144,7 +146,7 @@ The backend is a single Python program. The audio chain uses numpy/scipy, web se
 | `audiomix/server.py` | HTTP, WebSocket, `/api/…`, saving the state |
 | `audiomix/__main__.py` | start, main interface and USB sources, routing of inputs and outputs |
 | `audiomix/usbsrc.py` | buffer with clock compensation for USB sources |
-| `audiomix/system.py` | CPU, RAM, temperature, undervoltage, software update, reboot/shutdown |
+| `audiomix/system.py` | CPU, RAM, temperature, undervoltage, software update, reboot/shutdown, SSH access |
 | `audiomix/remote.py` | [remote console](https://github.com/cgraf63/AudioMixer-RemoteConsole) over USB: same JSON messages as the WebSocket, one per line |
 | `audiomix/simsource.py` | test signals: SSB, CW (Morse with QSB), FT8-like 8-FSK, SSB with carrier |
 | `tests/test_mixer.py` | offline tests: limiter, pan, bandpass, notch, AGC, mute/solo/TX (incl. timeout and HTTP interface), outputs, input validation, clock compensation ±150 ppm, lite WebSocket and USB remote console, device handling with a simulated interface, system values and update check |
@@ -178,7 +180,7 @@ The image `audiomix-<version>-arm64.img.xz` is based on Raspberry Pi OS Lite (64
 
 **WiFi power saving** is switched off in the image (`wifi-powersave-off.conf`), otherwise the Pi only responds sporadically over WiFi.
 
-**Service access (SSH):** SSH is off. Create a file `audiomix-access.txt` on the boot partition:
+**Service access (SSH):** set it up in the web interface under **SYSTEM → SERVICE ACCESS (SSH)** (user name and password, possible once). Alternatively create a file `audiomix-access.txt` on the boot partition:
 
 ```
 user=admin
