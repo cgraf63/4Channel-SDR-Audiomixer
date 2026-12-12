@@ -418,6 +418,72 @@ esac
         system.SSH_HELPER = old
 
 
+def test_knob_view():
+    """Knob: kompaktes Spektrum eines Kanals und Pegel mit 10 Hz, über USB (pty)."""
+    import asyncio
+    import json
+    import os
+    import pty
+    import tempfile
+    from audiomix import remote
+    from audiomix.server import App, Store, downsample, parse_view
+
+    assert parse_view({"ch": 2, "bins": 40}) == {"ch": 2, "bins": 40}
+    assert parse_view({"ch": 4}) == {"ch": 4, "bins": 40}
+    assert parse_view({"ch": 5}) is None and parse_view("x") is None
+    assert parse_view({"ch": 0, "bins": 1000})["bins"] == 80
+    row = list(range(256))
+    d = downsample(row, 40)
+    assert len(d) == 40 and d[0] == 5 and d[-1] == 255      # Maximum je Gruppe
+
+    remote.SCAN_EVERY = 0.2
+
+    async def lines(fd, secs):
+        out, buf = [], b""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + secs
+        while loop.time() < end:
+            try:
+                buf += os.read(fd, 65536)
+            except BlockingIOError:
+                await asyncio.sleep(0.02)
+                continue
+            while b"\n" in buf:
+                ln, buf = buf.split(b"\n", 1)
+                out.append(json.loads(ln))
+        return out
+
+    async def main():
+        tmp = tempfile.mkdtemp()
+        m = Mixer(flat_state())
+        app = App(m, Store(os.path.join(tmp, "s.json")), tmp, {"mode": "sim"})
+        master, slave = pty.openpty()
+        os.set_blocking(master, False)
+        tick = asyncio.create_task(app.ticker())
+        link = asyncio.create_task(remote.RemoteLink(app, os.ttyname(slave)).run())
+        await asyncio.sleep(0.4)
+        os.write(master, b'{"type":"hello","lite":true,"fw":"knob","view":{"ch":1,"bins":40}}\n')
+        got = await lines(master, 1.0)
+        types = [x["type"] for x in got]
+        assert types[0] == "state", types
+        views = [x for x in got if x["type"] == "view"]
+        assert 6 <= len(views) <= 12, len(views)                 # etwa 10 pro Sekunde
+        v = views[-1]
+        assert v["ch"] == 1 and len(v["spec"]) == 40 and len(v["lvl"]) == 4
+        assert not {"meters", "spectrum", "sys"} & set(types)
+        # Master gewählt: nur Pegel
+        os.write(master, b'{"type":"view","ch":4}\n')
+        got = await lines(master, 0.5)
+        v = [x for x in got if x["type"] == "view"][-1]
+        assert v["ch"] == 4 and "spec" not in v and len(v["lvl"]) == 4
+        assert len(json.dumps(v)) < 200
+        link.cancel()
+        tick.cancel()
+        os.close(master)
+        os.close(slave)
+    asyncio.run(main())
+
+
 def test_master_outputs():
     s = flat_state()
     s["master"].update(spk_on=False, phones=-6.0)

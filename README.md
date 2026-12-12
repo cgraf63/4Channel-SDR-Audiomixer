@@ -107,6 +107,7 @@ Server → client
 Client → server
 - `{type:"hello"}`: answered with `state` (plus `sys` and `update`); `meters`, `spectrum` and `sys` only flow after `hello`
 - `{type:"hello", lite:true}`: for control surfaces such as the [remote console](https://github.com/cgraf63/AudioMixer-RemoteConsole). Only `state`, `set`, `tx` and `notice`, no meters, spectra or system values
+- `{type:"hello", lite:true, view:{ch, bins}}` and later `{type:"view", ch, bins}`: for a control surface with a display (AUDIOMIX Knob). The mixer then sends `{type:"view", ch, spec:[bins dB], lvl:[4 dB], L, R}` 10 times a second: the spectrum after the filter of channel `ch` (0–3), squeezed to `bins` bars (8–80, maximum per group), plus the output levels. `ch:4` (master) sends levels only
 - `{type:"rescan"}`: rescan audio devices
 - `{type:"update_check"}`, `{type:"update_run"}`, `{type:"power", action:"reboot"|"poweroff"}`
 - `{type:"ssh_status"}`, `{type:"ssh_setup", user, password}`, `{type:"ssh_enable"}`: answered with `{type:"ssh", available, configured, user, active, host}`
@@ -155,7 +156,7 @@ Block size `auto`: 256 samples on Pi 4/5 (5.3 ms), 512 on Zero 2 W/Pi 3. A few m
 
 ### Remote console over USB
 
-The [AUDIOMIX Remote Console](https://github.com/cgraf63/AudioMixer-RemoteConsole) (faders, pan pots, mute buttons on an ESP32-S3) plugs into a USB port of the mixer Pi, which also powers it; no WiFi needed. With `--remote auto` (default) the mixer looks every 3 seconds for the console's serial chip (WCH CH343, USB ID `1a86:55d3`). It writes nothing to a port until the console has said `hello`, so other serial devices such as transceiver CAT ports stay untouched. If another device with the same chip is connected to this Pi, give the console's port explicitly (`--remote /dev/serial/by-id/…`), or `--remote off` to switch it off. The service user needs the `dialout` group; install and update set it.
+The [AUDIOMIX Remote Console](https://github.com/cgraf63/AudioMixer-RemoteConsole) (faders, pan pots, mute buttons on an ESP32-S3) plugs into a USB port of the mixer Pi, which also powers it; no WiFi needed. With `--remote auto` (default) the mixer looks every 3 seconds for the console's serial chip (WCH CH343, USB ID `1a86:55d3`) or the ESP32-S3's own USB port of the Knob (`303a:1001`). It writes nothing to a port until the console has said `hello`, so other serial devices such as transceiver CAT ports stay untouched. If another device with the same chip is connected to this Pi, give the console's port explicitly (`--remote /dev/serial/by-id/…`), or `--remote off` to switch it off. The service user needs the `dialout` group; install and update set it.
 
 Code comments and log messages of the backend are in German.
 

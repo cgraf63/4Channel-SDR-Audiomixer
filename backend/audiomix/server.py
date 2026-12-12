@@ -53,6 +53,41 @@ class Store:
             log.warning("Speichern fehlgeschlagen: %s", e)
 
 
+VIEW_BINS = (8, 80)       # erlaubte Anzahl Spektrum-Balken für Steuergeräte
+
+
+def parse_view(v):
+    """Ansicht eines Steuergeräts: Kanal 0..3 (Spektrum + Pegel) oder 4 (Master, nur Pegel)."""
+    if not isinstance(v, dict):
+        return None
+    try:
+        ch = int(v.get("ch", 0))
+        bins = int(v.get("bins", 40))
+    except (TypeError, ValueError):
+        return None
+    if not 0 <= ch <= 4:
+        return None
+    return {"ch": ch, "bins": max(VIEW_BINS[0], min(VIEW_BINS[1], bins))}
+
+
+def downsample(row, n):
+    """256 Spektrum-Werte (dB) auf n Balken: Maximum je Gruppe, damit Spitzen sichtbar bleiben."""
+    out = []
+    for i in range(n):
+        a = i * len(row) // n
+        b = max(a + 1, (i + 1) * len(row) // n)
+        out.append(max(row[a:b]))
+    return out
+
+
+def view_msg(view, spec, meters):
+    """Kompakte Anzeige für den Knob: Spektrum nach dem Filter und Ausgangspegel."""
+    m = {"type": "view", "ch": view["ch"], "lvl": meters["out"], "L": meters["L"], "R": meters["R"]}
+    if view["ch"] < 4:
+        m["spec"] = downsample(spec["post"][view["ch"]], view["bins"])
+    return m
+
+
 class Client:
     def __init__(self, writer):
         self.writer = writer
@@ -60,6 +95,7 @@ class Client:
         self.alive = True
         self.hello = False  # erst nach "hello" laufende Pegel usw.
         self.lite = False   # Steuergerät (z. B. Remote-Pult): keine Pegel, Spektren, Systemwerte
+        self.view = None    # Knob-Anzeige: {"ch": 0..4, "bins": n} -> kompakte "view"-Nachrichten
 
     async def send(self, obj):
         if not self.alive:
@@ -166,6 +202,7 @@ class App:
         if t == "hello":
             client.lite = msg.get("lite") is True
             client.hello = True
+            client.view = parse_view(msg.get("view"))
             await client.send(self.state_msg())
             if not client.lite:
                 await client.send(self.sysinfo.read())
@@ -182,6 +219,8 @@ class App:
             ok, message = await asyncio.to_thread(self.ssh.enable)
             await client.send({"type": "notice", "ok": ok, "message": message})
             await self.broadcast(await asyncio.to_thread(self.ssh.status), heavy=True)
+        elif t == "view":                      # Knob wählt einen anderen Kanal
+            client.view = parse_view(msg)
         elif t == "ping":                      # Lebenszeichen des USB-Pults
             await client.send({"type": "pong"})
         elif t == "update_status":
@@ -371,7 +410,14 @@ class App:
             await self.broadcast(m, heavy=True)
             k += 1
             if k % 2 == 0:  # Spektren mit 10 Hz
-                await self.broadcast(self.mixer.spectrum(), heavy=True)
+                viewers = [c for c in self.clients if getattr(c, "view", None) and c.alive]
+                heavy = any(c.hello and not c.lite for c in self.clients)
+                if heavy or viewers:
+                    spec = self.mixer.spectrum()
+                    if heavy:
+                        await self.broadcast(spec, heavy=True)
+                    for c in viewers:
+                        await c.send(view_msg(c.view, spec, m))
             for c in [c for c in self.clients if not c.alive]:
                 self.clients.discard(c)
 

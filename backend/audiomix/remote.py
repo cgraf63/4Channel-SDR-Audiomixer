@@ -22,7 +22,10 @@ import termios
 
 log = logging.getLogger("audiomix.remote")
 
-CONSOLE_USB_IDS = {("1a86", "55d3")}   # WCH CH343 (Waveshare ESP32-S3-DEV-KIT-N8R8)
+CONSOLE_USB_IDS = {
+    ("1a86", "55d3"),   # WCH CH343 (Waveshare ESP32-S3-DEV-KIT-N8R8, Fader-Pult)
+    ("303a", "1001"),   # ESP32-S3 USB Serial/JTAG (Waveshare ESP32-S3-Knob-Touch-LCD-1.8)
+}
 BAUD = termios.B460800
 HELLO_WAIT = 8.0       # s: so lange auf das "hello" eines neuen Ports warten
 RETRY_AFTER = 30.0     # s: Port ohne "hello" erst danach wieder versuchen
@@ -86,6 +89,7 @@ class SerialClient:
         self.alive = True
         self.hello = False
         self.lite = True
+        self.view = None
         self.lock = asyncio.Lock()
 
     async def send(self, obj):
@@ -119,7 +123,7 @@ class RemoteLink:
     async def run(self):
         if self.spec in (None, "", "off"):
             return
-        log.info("Remote-Pult über USB: %s", "automatisch (CH343, 1a86:55d3)" if self.spec == "auto" else self.spec)
+        log.info("Remote-Pult über USB: %s", "automatisch (CH343 1a86:55d3, ESP32-S3 303a:1001)" if self.spec == "auto" else self.spec)
         loop = asyncio.get_running_loop()
         while True:
             for path in candidates(self.spec):
